@@ -1,17 +1,61 @@
 import { useEffect, useMemo, useState } from 'react';
 import Sheet, { CloseButton } from './Sheet.jsx';
-import { getDoorEvents } from '../api.js';
-import { doorSummary, openSpells } from '../doors.js';
+import { getDoorEvents, getSwitchEvents } from '../api.js';
+import { doorSummary, onSpells, openSpells } from '../doors.js';
 import { fmtAge, fmtDuration, fmtTick, fmtTime } from '../format.js';
 
 const LIST_LIMIT = 30;
+
+/**
+ * Doors and switched lights are both event-driven, so they share this sheet.
+ * Each kind brings its own data, spell maker and words; "active" is a door
+ * standing open or a light being on.
+ */
+const KINDS = {
+  door: {
+    load: getDoorEvents,
+    list: (d) => d.doors,
+    spells: openSpells,
+    isActive: (e) => !e.closed,
+    now: (r) => (r.closed == null ? 'Unknown' : r.closed ? 'Closed' : 'Open'),
+    noun: 'door',
+    activeTitle: 'Open',
+    blocks: 'Each block is a time the door stood open.',
+    countLabel: 'Opened',
+    forLabel: 'Open for',
+    started: 'Opened',
+    stopped: 'Closed',
+    still: 'still open',
+    lasted: 'open',
+    timeline: 'door-timeline-open',
+    marker: (active) => `door-indicator ${active ? 'is-open' : 'is-closed'}`,
+  },
+  switch: {
+    load: getSwitchEvents,
+    list: (d) => d.switches,
+    spells: onSpells,
+    isActive: (e) => e.on,
+    now: (r) => (r.on == null ? 'Unknown' : r.on ? 'On' : 'Off'),
+    noun: 'light',
+    activeTitle: 'On',
+    blocks: 'Each block is a time the light was on.',
+    countLabel: 'Switched on',
+    forLabel: 'On for',
+    started: 'On',
+    stopped: 'Off',
+    still: 'still on',
+    lasted: 'on',
+    timeline: 'door-timeline-on',
+    marker: (active) => `light-indicator ${active ? 'is-on' : 'is-off'}`,
+  },
+};
 
 /**
  * Open spells as blocks along the window. Status colour marks the open state
  * (it is state, not a series), and the summary and list below carry the same
  * facts as text.
  */
-function Timeline({ spells, startMs, endMs, unknownUntil, range }) {
+function Timeline({ spells, startMs, endMs, unknownUntil, range, activeClass }) {
   const span = endMs - startMs;
   const x = (ms) => ((ms - startMs) / span) * 1000;
   const ticks = [0, 0.5, 1].map((f) => startMs + f * span);
@@ -30,7 +74,7 @@ function Timeline({ spells, startMs, endMs, unknownUntil, range }) {
             // A spell of a few seconds still gets a visible sliver.
             width={Math.max(x(s.to) - x(s.from), 2)}
             height="28"
-            className="door-timeline-open"
+            className={activeClass}
           />
         ))}
       </svg>
@@ -43,8 +87,9 @@ function Timeline({ spells, startMs, endMs, unknownUntil, range }) {
   );
 }
 
-/** When each door opened and closed over the selected range. */
+/** When each door opened and closed, or each light went on and off, over the selected range. */
 export default function DoorSheet({ reading, range, end = null, rangeLabel, onClose }) {
+  const words = KINDS[reading.kind] ?? KINDS.door;
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [showAll, setShowAll] = useState(false);
@@ -52,24 +97,24 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, onCl
   useEffect(() => {
     const ac = new AbortController();
     setError(null);
-    getDoorEvents(range, ac.signal, end)
+    words.load(range, ac.signal, end)
       .then((d) => setData(d))
       .catch((err) => {
         if (err.name !== 'AbortError') setError(err.message);
       });
     return () => ac.abort();
-  }, [range, end]);
+  }, [range, end, words]);
 
-  const door = data?.doors.find((d) => d.id === reading.id);
+  const door = data ? words.list(data)?.find((d) => d.id === reading.id) : null;
   const startMs = (data?.start ?? 0) * 1000;
   const endMs = (data?.end ?? 0) * 1000;
 
   const spells = useMemo(
-    () => (door ? openSpells(door.initial, door.events, startMs, endMs) : []),
-    [door, startMs, endMs],
+    () => (door ? words.spells(door.initial, door.events, startMs, endMs) : []),
+    [door, startMs, endMs, words],
   );
   const summary = doorSummary(spells);
-  const state = reading.closed == null ? 'Unknown' : reading.closed ? 'Closed' : 'Open';
+  const state = words.now(reading);
   const changedSec =
     reading.stateTs == null ? null : Math.max(0, Math.round((Date.now() - reading.stateTs) / 1000));
 
@@ -77,9 +122,12 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, onCl
   const items = useMemo(() => {
     const spellByOpen = new Map(spells.map((s) => [s.from, s]));
     return (door?.events ?? [])
-      .map((e) => ({ ...e, spell: e.closed ? null : spellByOpen.get(e.ts) }))
+      .map((e) => {
+        const active = words.isActive(e);
+        return { ts: e.ts, active, spell: active ? spellByOpen.get(e.ts) : null };
+      })
       .reverse();
-  }, [door, spells]);
+  }, [door, spells, words]);
   const shown = showAll ? items : items.slice(0, LIST_LIMIT);
 
   return (
@@ -97,16 +145,16 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, onCl
 
       {error ? (
         <div className="notice error" role="status">
-          <span>Can’t load the door history. <span className="muted">{error}</span></span>
+          <span>Can’t load the {words.noun} history. <span className="muted">{error}</span></span>
         </div>
       ) : !door ? (
         <p className="empty">Loading…</p>
       ) : (
         <div className="stack">
           <section className="panel">
-            <h3 className="panel-title">Open over {rangeLabel}</h3>
+            <h3 className="panel-title">{words.activeTitle} over {rangeLabel}</h3>
             <p className="panel-sub">
-              Each block is a time the door stood open.
+              {words.blocks}
               {door.initial == null && door.events.length > 0 && ' The state before the first change is unknown.'}
             </p>
             <Timeline
@@ -114,15 +162,16 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, onCl
               startMs={startMs}
               endMs={endMs}
               range={range}
+              activeClass={words.timeline}
               unknownUntil={door.initial == null ? (door.events[0]?.ts ?? endMs) : null}
             />
             <dl className="stats">
               <div className="stat">
-                <dt>Opened</dt>
+                <dt>{words.countLabel}</dt>
                 <dd>{summary.opens}×</dd>
               </div>
               <div className="stat">
-                <dt>Open for</dt>
+                <dt>{words.forLabel}</dt>
                 <dd>{fmtDuration(summary.openSec)}</dd>
               </div>
               <div className="stat">
@@ -139,9 +188,9 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, onCl
             ) : (
               <ol className="event-list">
                 {shown.map((e) => (
-                  <li key={`${e.ts}-${e.closed}`}>
-                    <span className={`door-indicator ${e.closed ? 'is-closed' : 'is-open'}`} aria-hidden="true" />
-                    <span className="event-what">{e.closed ? 'Closed' : 'Opened'}</span>
+                  <li key={`${e.ts}-${e.active}`}>
+                    <span className={words.marker(e.active)} aria-hidden="true" />
+                    <span className="event-what">{e.active ? words.started : words.stopped}</span>
                     <time className="event-when" dateTime={new Date(e.ts).toISOString()}>
                       {/* Times alone on short ranges; a day as well once it could be ambiguous. */}
                       {fmtTime(e.ts / 1000, range === '1h' || range === '6h' ? range : '7d')}
@@ -149,8 +198,8 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, onCl
                     <span className="event-note">
                       {e.spell
                         ? e.spell.ongoing
-                          ? 'still open'
-                          : `open ${fmtDuration((e.spell.to - e.spell.from) / 1000)}`
+                          ? words.still
+                          : `${words.lasted} ${fmtDuration((e.spell.to - e.spell.from) / 1000)}`
                         : ''}
                     </span>
                   </li>

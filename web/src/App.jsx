@@ -4,6 +4,7 @@ import { getFloorplan, getGas, getHistory, getLatest, getLights, getDaily, getSe
 import { fmtAge, fmtDuration, fmtHum, fmtTemp } from './format.js';
 import SensorCard from './components/SensorCard.jsx';
 import DoorCard from './components/DoorCard.jsx';
+import SwitchCard from './components/SwitchCard.jsx';
 import PowerCard from './components/PowerCard.jsx';
 import LightCard from './components/LightCard.jsx';
 import CompareChart from './components/CompareChart.jsx';
@@ -385,6 +386,7 @@ export default function App() {
   const rooms = readings?.filter((r) => r.kind === 'room') ?? [];
   const equipment = readings?.filter((r) => r.kind === 'equipment') ?? [];
   const doors = readings?.filter((r) => r.kind === 'door') ?? [];
+  const switches = readings?.filter((r) => r.kind === 'switch') ?? [];
   const meters = readings?.filter((r) => r.kind === 'power') ?? [];
   const selectedReading = readings?.find((r) => r.id === selected) ?? null;
   // The floor plan places Hue rooms alongside sensors. If the bridge stops
@@ -503,7 +505,7 @@ export default function App() {
             </>
           )}
 
-          {((lights && lights.length > 0) || (lightsError && lightsDown)) && (
+          {(switches.length > 0 || (lights && lights.length > 0) || (lightsError && lightsDown)) && (
             <>
               <div className="section-head">
                 <h2>Lights</h2>
@@ -514,6 +516,15 @@ export default function App() {
                   </span>
                 )}
               </div>
+              {/* Switched lights come from Matter, not the bridge, so they
+                  never dim when the bridge is unreachable. */}
+              {switches.length > 0 && (
+                <div className="grid door-grid">
+                  {switches.map((r) => (
+                    <SwitchCard key={r.id} reading={r} onOpen={setSelected} />
+                  ))}
+                </div>
+              )}
               {lights?.length > 0 ? (
                 <div className={`grid${lightsError ? ' is-stale-group' : ''}`}>
                   {lights.map((room) => (
@@ -524,14 +535,14 @@ export default function App() {
                     />
                   ))}
                 </div>
-              ) : (
+              ) : lightsError && lightsDown ? (
                 <div className="notice error" role="status">
                   <span>
                     No light states yet.{' '}
                     <span style={{ color: 'var(--text-muted)' }}>{lightsError}</span>
                   </span>
                 </div>
-              )}
+              ) : null}
             </>
           )}
 
@@ -638,7 +649,7 @@ export default function App() {
         </button>
       </footer>
 
-      {selectedReading?.kind === 'door' && (
+      {(selectedReading?.kind === 'door' || selectedReading?.kind === 'switch') && (
         <DoorSheet
           reading={selectedReading}
           range={range}
@@ -658,7 +669,7 @@ export default function App() {
         />
       )}
 
-      {selectedReading && selectedReading.kind !== 'door' && (
+      {selectedReading && selectedReading.kind !== 'door' && selectedReading.kind !== 'switch' && (
         <DetailSheet
           reading={selectedReading}
           series={seriesById.get(selectedReading.id)}

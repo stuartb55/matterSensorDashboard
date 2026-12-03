@@ -56,7 +56,7 @@ at startup if neither is set.
 ## Architecture
 
 **The sensor registry is the spine.** `server/sensors.js` holds `SOURCES` (the
-two upstream schemas) and `SENSORS` (twelve devices). Everything else — SQL
+two upstream schemas) and `SENSORS` (thirteen devices). Everything else — SQL
 generation, response shaping, staleness, battery units, the public `/api/sensors`
 payload — derives from it. Adding a sensor from an existing source is a one-line
 change there and nothing else. On the host, `config/sensors.json`
@@ -78,7 +78,8 @@ so both are queried in parallel and normalised into one shape. `fetchLatest()`
 returns a row for every registered sensor, with nulls and `stale: true` for ones
 that have gone quiet — sensors never vanish from the UI. `feedHealth()` rides
 along in the same response: a source is `down` when every non-door sensor on
-it is stale at once, which the UI reports as one upstream problem.
+it is stale at once, which the UI reports as one upstream problem. Switches
+(on/off relays) are event-driven like doors, so they are left out the same way.
 
 **The history contract.** `fetchHistory()` returns
 `{ range, bucketSec, t[], series[] }`, where `t` is an evenly spaced,
@@ -88,7 +89,10 @@ length with **nulls, not zeros**. Each climate series also carries `bridgeSec`
 event-driven state, not climate series, so they are deliberately excluded;
 `fetchDoorEvents()` (`/api/doors/events`) gives them their own shape instead:
 the state in force when the range opened plus each change, with repeats of
-the same state collapsed by `doorTransitions()`.
+the same state collapsed by `stateTransitions()`. Switched lights
+(`kind: "switch"`, the `switch_on` column) share that machinery through
+`EVENT_KINDS` in `server/queries.js`: `/api/switches/events` has the same shape
+with `on` in place of `closed`, and `DoorSheet.jsx` serves both kinds.
 The whole frontend assumes this shared axis; charts, sparklines and tables index
 into it directly.
 

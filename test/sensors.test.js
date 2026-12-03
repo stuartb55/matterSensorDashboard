@@ -30,3 +30,12 @@ test('validateSensors names every problem', () => {
   );
   assert.throws(() => validateSensors({}), /array/);
 });
+
+test('doors and switches must come from matter, where their state columns live', () => {
+  assert.throws(
+    () => validateSensors([{ id: 'lamp', label: 'Lamp', kind: 'switch', source: 'ruuvi', key: 'Lamp' }]),
+    /switch sensors must use the matter source/,
+  );
+  const [s] = validateSensors([{ id: 'lamp', label: 'Lamp', kind: 'switch', source: 'matter', key: 'Lamp', noBattery: true }]);
+  assert.equal(s.kind, 'switch');
+});

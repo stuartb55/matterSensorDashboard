@@ -265,6 +265,10 @@ button {
 .door-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+/* Switched lights sit above the Hue rooms in the Lights section. */
+.grid + .grid {
+  margin-top: 10px;
+}
 @media (min-width: 600px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1033,6 +1037,9 @@ button.door-card:active {
 }
 .door-timeline-open {
   fill: var(--status-serious);
+}
+.door-timeline-on {
+  fill: var(--status-warning);
 }
 .door-timeline-axis {
   display: flex;

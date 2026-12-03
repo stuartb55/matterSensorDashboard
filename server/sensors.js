@@ -36,6 +36,8 @@ export const SOURCES = {
     hum: 'humidity_pct',
     batt: 'battery_pct',
     contact: 'contact_closed',
+    // On/off state of a relay (1 on, 0 off), written only when it changes.
+    onoff: 'switch_on',
     // Electrical measurements from a power meter (Shelly 1PM Gen4). Every
     // value arrives on its own row (power and current only when they change,
     // energy once a minute), so each one is ranked independently. `scale` converts the stored value to the
@@ -114,9 +116,20 @@ export const DEFAULT_SENSORS = [
     key: 'Network',
     noBattery: true,
   },
+  // Shelly 1 Gen4 relay over Matter (node_id 8) switching the garage light.
+  // It only reports on/off, and only when that changes, so like a door it is
+  // never stale for being quiet.
+  {
+    id: 'garage_light',
+    label: 'Garage light',
+    kind: 'switch',
+    source: 'matter',
+    key: 'Garage light',
+    noBattery: true,
+  },
 ];
 
-const KINDS = new Set(['room', 'equipment', 'door', 'power']);
+const KINDS = new Set(['room', 'equipment', 'door', 'power', 'switch']);
 const ID_RE = /^[a-z0-9_]+$/;
 
 /**
@@ -144,6 +157,7 @@ export function validateSensors(list) {
     if (!SOURCES[source]) fail(`source must be one of ${Object.keys(SOURCES).join(', ')}`);
     if (typeof key !== 'string' || !key) fail('key (the tag value upstream) is required');
     if (raw.hasCo2 && source !== 'ruuvi') fail('hasCo2 only applies to ruuvi sensors');
+    if ((kind === 'door' || kind === 'switch') && source !== 'matter') fail(`${kind} sensors must use the matter source`);
     if (raw.slot != null && !(Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= 8)) {
       fail('slot must be a whole number from 1 to 8');
     }

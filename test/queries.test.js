@@ -256,3 +256,38 @@ test('a past window ends at the given time and puts only ISO timestamps into SQL
   assert.ok(sent.some(({ sql }) => sql.includes("time > '2026-10-31T00:00:00.000Z' AND time <= '2026-11-01T00:00:00.000Z'")));
   assert.ok(!sent.some(({ sql }) => sql.includes('now()')));
 });
+
+test('switch rows become on/off changes, and the latest state is never stale', async () => {
+  const { fetchSwitchEvents, stateTransitions } = await import('../server/queries.js');
+  const t0 = Date.UTC(2026, 11, 3, 19);
+  const at = (min) => influxTime(t0 + min * 60_000);
+  const rows = [
+    { is_on: 0, time: at(0) }, // repeat of the initial state: not an event
+    { is_on: 1, time: at(10) },
+    { is_on: 0, time: at(40) },
+  ];
+  assert.deepEqual(stateTransitions(false, rows, 'is_on', 'on'), [
+    { ts: t0 + 10 * 60_000, on: true },
+    { ts: t0 + 40 * 60_000, on: false },
+  ]);
+
+  answer(({ sql }) => {
+    if (!/switch_on/.test(sql)) return [];
+    if (/DISTINCT ON/.test(sql)) return [{ key: 'Garage light', is_on: 0, time: at(-600), state_time: at(-600) }];
+    return rows.map((r) => ({ ...r, key: 'Garage light' }));
+  });
+  const out = await fetchSwitchEvents('24h');
+  const light = out.switches.find((s) => s.id === 'garage_light');
+  assert.equal(light.initial, false);
+  assert.deepEqual(light.events.map((e) => e.on), [true, false]);
+  assert.ok(sent.some(({ sql }) => /switch_on AS is_on/.test(sql)));
+  assert.ok(!sent.some(({ sql }) => /contact_closed/.test(sql)), 'switch history reads only the switch column');
+
+  // Ten hours without a change is just a light left off, not an outage.
+  const latest = (await fetchLatest()).find((r) => r.id === 'garage_light');
+  assert.deepEqual([latest.kind, latest.on, latest.stale, latest.closed], ['switch', false, false, null]);
+  assert.equal(latest.stateTs, t0 - 600 * 60_000);
+
+  const h = await fetchHistory('1h');
+  assert.ok(!h.series.some((s) => s.id === 'garage_light'), 'switches stay out of the history contract');
+});

@@ -84,6 +84,10 @@ function describe(r) {
     const state = r.closed == null ? 'Unknown' : r.closed ? 'Closed' : 'Open';
     return { value: state, spoken: state };
   }
+  if (r.kind === 'switch') {
+    const state = r.on == null ? 'Unknown' : r.on ? 'On' : 'Off';
+    return { value: state, spoken: state };
+  }
   if (r.kind === 'lights') {
     const { value, spoken } = lightsSummary(r);
     return { value, spoken: `lights ${spoken}` };
@@ -351,10 +355,16 @@ export default function FloorPlan({ plan, readings, onOpen, readOnly = false }) 
                     : ' is-open'
                 : r.kind === 'lights'
                   ? ` is-lights is-${lightsSummary(r).state}`
-                  : '';
+                  : r.kind === 'switch'
+                    ? ` is-lights is-${r.on == null ? 'unknown' : r.on ? 'on' : 'off'}`
+                    : '';
             // Doors and lights show a state indicator; everything else its series colour.
             const keyClass =
-              r.kind === 'door' ? ' door-indicator' : r.kind === 'lights' ? ' light-indicator' : '';
+              r.kind === 'door'
+                ? ' door-indicator'
+                : r.kind === 'lights' || r.kind === 'switch'
+                  ? ' light-indicator'
+                  : '';
             // The anchor slides across the marker with its position, so a sensor
             // placed against an outside wall stays fully on the plan.
             const fx = pos.x / floor.width;

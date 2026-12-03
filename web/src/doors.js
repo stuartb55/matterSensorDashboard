@@ -1,28 +1,44 @@
 /**
- * Open spells for one door across a window, from the state in force when the
- * window opened (`initial`, null if unknown) and the changes inside it.
- * Times are epoch milliseconds. An open spell still running at `endMs` is
- * marked `ongoing`; one already open at `startMs` is clipped to it and
+ * Active spells for one event-driven device across a window: the times a door
+ * stood open or a light was on. `initial` is whether it was active when the
+ * window opened (null if unknown), and `events` are `{ ts, active }` changes
+ * inside it. Times are epoch milliseconds. A spell still running at `endMs`
+ * is marked `ongoing`; one already running at `startMs` is clipped to it and
  * marked `fromStart`, since its real start is outside the window.
  */
-export function openSpells(initial, events, startMs, endMs) {
+export function activeSpells(initial, events, startMs, endMs) {
   const spells = [];
-  let openedAt = initial === false ? startMs : null;
-  let fromStart = initial === false;
+  let startedAt = initial === true ? startMs : null;
+  let fromStart = initial === true;
   for (const e of events) {
-    if (!e.closed && openedAt == null) {
-      openedAt = e.ts;
+    if (e.active && startedAt == null) {
+      startedAt = e.ts;
       fromStart = false;
-    } else if (e.closed && openedAt != null) {
-      spells.push({ from: openedAt, to: e.ts, fromStart, ongoing: false });
-      openedAt = null;
+    } else if (!e.active && startedAt != null) {
+      spells.push({ from: startedAt, to: e.ts, fromStart, ongoing: false });
+      startedAt = null;
     }
   }
-  if (openedAt != null) spells.push({ from: openedAt, to: endMs, fromStart, ongoing: true });
+  if (startedAt != null) spells.push({ from: startedAt, to: endMs, fromStart, ongoing: true });
   return spells;
 }
 
-/** Times opened, total time open and the longest spell, in seconds. */
+/** Open spells for one door, from its `{ ts, closed }` changes. */
+export function openSpells(initial, events, startMs, endMs) {
+  return activeSpells(
+    initial == null ? null : !initial,
+    events.map((e) => ({ ts: e.ts, active: !e.closed })),
+    startMs,
+    endMs,
+  );
+}
+
+/** On spells for one switched light, from its `{ ts, on }` changes. */
+export function onSpells(initial, events, startMs, endMs) {
+  return activeSpells(initial, events.map((e) => ({ ts: e.ts, active: e.on })), startMs, endMs);
+}
+
+/** Times opened (or switched on), total time active and the longest spell, in seconds. */
 export function doorSummary(spells) {
   let totalMs = 0;
   let longestMs = 0;
