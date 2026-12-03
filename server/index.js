@@ -9,6 +9,7 @@ import {
   fetchLatest,
   fetchHistory,
   fetchDoorEvents,
+  fetchSwitchEvents,
   feedHealth,
   probeUpstream,
   publicRanges,
@@ -203,23 +204,30 @@ app.get('/api/history', async (req, reply) => {
   }
 });
 
-app.get('/api/doors/events', async (req, reply) => {
-  const range = String(req.query.range || DEFAULT_RANGE);
-  if (!isPublicRange(range)) {
-    return reply.code(400).send({ error: 'bad_range', allowed: publicRanges().map((r) => r.key) });
-  }
-  let end;
-  try {
-    end = parseEnd(req.query.end);
-  } catch (err) {
-    return reply.code(400).send({ error: 'bad_end', message: err.message });
-  }
-  try {
-    return await fetchDoorEvents(range, end);
-  } catch (err) {
-    return sendUpstreamError(reply, err, app.log);
-  }
-});
+// Doors and switched lights share a shape: the state when the range opened,
+// then each change. Both read event-driven rows from the matter database.
+for (const [route, fetchEvents] of [
+  ['/api/doors/events', fetchDoorEvents],
+  ['/api/switches/events', fetchSwitchEvents],
+]) {
+  app.get(route, async (req, reply) => {
+    const range = String(req.query.range || DEFAULT_RANGE);
+    if (!isPublicRange(range)) {
+      return reply.code(400).send({ error: 'bad_range', allowed: publicRanges().map((r) => r.key) });
+    }
+    let end;
+    try {
+      end = parseEnd(req.query.end);
+    } catch (err) {
+      return reply.code(400).send({ error: 'bad_end', message: err.message });
+    }
+    try {
+      return await fetchEvents(range, end);
+    } catch (err) {
+      return sendUpstreamError(reply, err, app.log);
+    }
+  });
+}
 
 // Thirty-one days of hourly buckets for every sensor, which the browser
 // regroups into calendar days for energy totals and daily highs and lows. It

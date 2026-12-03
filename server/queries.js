@@ -337,19 +337,34 @@ async function latestPower(sensors) {
 }
 
 /**
- * A contact sensor writes only when its state changes, so its current state
- * may be much older than the normal latest-reading lookback. Fetch that state
- * independently; an unchanged door is not considered stale.
+ * Event-driven kinds: devices that write only when their state changes, so a
+ * quiet one is unchanged, not offline. `col` names the column in
+ * SOURCES.matter, `alias` is what the SQL calls it, and `field` is the boolean
+ * it becomes in responses. `on` is a SQL keyword, hence `is_on` in SQL.
  */
-async function latestDoorStates(sensors) {
+const EVENT_KINDS = {
+  door: { col: 'contact', alias: 'closed', field: 'closed' },
+  switch: { col: 'onoff', alias: 'is_on', field: 'on' },
+};
+const isEventDriven = (sensor) => Boolean(EVENT_KINDS[sensor.kind]);
+const truthy = (v) => v !== 0 && v !== false;
+
+/**
+ * A contact sensor or relay writes only when its state changes, so its current
+ * state may be much older than the normal latest-reading lookback. Fetch that
+ * state independently; an unchanged door or light is not considered stale.
+ */
+async function latestStates(kind) {
+  const sensors = SENSORS.filter((s) => s.kind === kind);
   if (!sensors.length) return [];
   const src = SOURCES.matter;
+  const { col, alias } = EVENT_KINDS[kind];
   const sql = `
     SELECT DISTINCT ON (${src.tag})
-      ${src.tag} AS key, ${src.contact} AS closed, time AS state_time
+      ${src.tag} AS key, ${src[col]} AS ${alias}, time AS state_time
     FROM ${src.table}
     WHERE ${src.tag} IN (${sqlList(sensors.map((s) => s.key))})
-      AND ${src.contact} IS NOT NULL
+      AND ${src[col]} IS NOT NULL
     ORDER BY ${src.tag}, time DESC`;
   return query(src.db, sql);
 }
@@ -358,12 +373,13 @@ async function latestDoorStates(sensors) {
  * Health of each upstream feed, judged from the latest readings. A feed is
  * down when every sensor it carries has gone stale at once: one quiet sensor
  * is a flat battery, all of them together is the gateway or the writer that
- * feeds the database. Doors are left out, since a quiet door is just closed.
+ * feeds the database. Doors and switches are left out, since a quiet door is
+ * just closed and a quiet light just hasn't been switched.
  */
 export function feedHealth(readings) {
   const now = Date.now();
   return Object.entries(SOURCES).map(([id, src]) => {
-    const ids = new Set(sensorsForSource(id).filter((s) => s.kind !== 'door').map((s) => s.id));
+    const ids = new Set(sensorsForSource(id).filter((s) => !isEventDriven(s)).map((s) => s.id));
     const mine = readings.filter((r) => ids.has(r.id));
     const newest = mine.reduce((acc, r) => (r.ts != null && (acc == null || r.ts > acc) ? r.ts : acc), null);
     return {
@@ -376,70 +392,72 @@ export function feedHealth(readings) {
 }
 
 // ---------------------------------------------------------------------------
-// Door events
+// Door and switch events
 // ---------------------------------------------------------------------------
 
 /**
- * Collapse contact rows into state changes. A contact sensor may repeat its
- * current state (on reconnect, say), and a repeat is not an event.
- * `initial` is the state already in force when the window opened, or null.
+ * Collapse state rows into changes. A device may repeat its current state (on
+ * reconnect, say), and a repeat is not an event. `initial` is the state
+ * already in force when the window opened, or null. Rows carry the state as
+ * `alias`; events carry it as `field`.
  */
-export function doorTransitions(initial, rows) {
+export function stateTransitions(initial, rows, alias, field = alias) {
   const events = [];
   let state = initial;
   for (const row of rows) {
-    if (row.closed == null) continue;
-    const closed = row.closed !== 0 && row.closed !== false;
-    if (closed === state) continue;
+    if (row[alias] == null) continue;
+    const value = truthy(row[alias]);
+    if (value === state) continue;
     const ts = parseInfluxTime(row.time);
     if (ts == null) continue;
-    events.push({ ts, closed });
-    state = closed;
+    events.push({ ts, [field]: value });
+    state = value;
   }
   return events;
 }
 
+/** Open/close changes for a door: `{ ts, closed }`. */
+export const doorTransitions = (initial, rows) => stateTransitions(initial, rows, 'closed');
+
 /**
- * Open/close history for every door over a range: the state when the window
- * opened, then each change inside it. Doors stay out of the history contract
- * (they are events, not a bucketed series), so they get their own shape:
- * `{ range, start, end, doors: [{ id, label, initial, events: [{ ts, closed }] }] }`,
- * with `start`/`end` in epoch seconds and event times in epoch milliseconds.
+ * State history for every sensor of one event-driven kind over a range: the
+ * state when the window opened, then each change inside it.
  */
-export async function fetchDoorEvents(range = DEFAULT_RANGE, endSec = null) {
+async function fetchStateEvents(kind, range, endSec) {
   if (!RANGES[range]) throw new Error(`unknown range: ${range}`);
   const { spanSec, timeoutMs } = RANGES[range];
   const win = timeWindow(range, endSec);
-  const doors = SENSORS.filter((s) => s.kind === 'door');
+  const sensors = SENSORS.filter((s) => s.kind === kind);
   const end = endSec ?? Math.floor(Date.now() / 1000);
   const start = end - spanSec;
-  if (!doors.length) return { range, start, end, doors: [] };
+  if (!sensors.length) return { range, start, end, items: [] };
 
   const src = SOURCES.matter;
-  const keys = sqlList(doors.map((s) => s.key));
+  const { col, alias, field } = EVENT_KINDS[kind];
+  const keys = sqlList(sensors.map((s) => s.key));
   const [rows, priorRows] = await Promise.all([
     query(
       src.db,
       `
-      SELECT ${src.tag} AS key, ${src.contact} AS closed, time
+      SELECT ${src.tag} AS key, ${src[col]} AS ${alias}, time
       FROM ${src.table}
       WHERE ${win.clause}
         AND ${src.tag} IN (${keys})
-        AND ${src.contact} IS NOT NULL
+        AND ${src[col]} IS NOT NULL
       ORDER BY ${src.tag}, time`,
       { timeoutMs },
     ),
     // The state in force at the start of the window: the last change before
-    // it, however long ago, as latestDoorStates does for the current state.
+    // it, however long ago, as latestStates does for the current state.
     query(
       src.db,
       `
       SELECT DISTINCT ON (${src.tag})
-        ${src.tag} AS key, ${src.contact} AS closed, time
+        ${src.tag} AS key, ${src[col]} AS ${alias}, time
       FROM ${src.table}
       WHERE time <= ${win.after}
         AND ${src.tag} IN (${keys})
-        AND ${src.contact} IS NOT NULL
+        AND ${src[col]} IS NOT NULL
       ORDER BY ${src.tag}, time DESC`,
       { timeoutMs },
     ),
@@ -460,17 +478,38 @@ export async function fetchDoorEvents(range = DEFAULT_RANGE, endSec = null) {
     range,
     start,
     end,
-    doors: doors.map((door) => {
-      const before = prior.get(door.key)?.[0]?.closed;
-      const initial = before == null ? null : before !== 0 && before !== false;
+    items: sensors.map((sensor) => {
+      const before = prior.get(sensor.key)?.[0]?.[alias];
+      const initial = before == null ? null : truthy(before);
       return {
-        id: door.id,
-        label: door.label,
+        id: sensor.id,
+        label: sensor.label,
         initial,
-        events: doorTransitions(initial, inWindow.get(door.key) ?? []),
+        events: stateTransitions(initial, inWindow.get(sensor.key) ?? [], alias, field),
       };
     }),
   };
+}
+
+/**
+ * Open/close history for every door over a range. Doors stay out of the
+ * history contract (they are events, not a bucketed series), so they get their
+ * own shape:
+ * `{ range, start, end, doors: [{ id, label, initial, events: [{ ts, closed }] }] }`,
+ * with `start`/`end` in epoch seconds and event times in epoch milliseconds.
+ */
+export async function fetchDoorEvents(range = DEFAULT_RANGE, endSec = null) {
+  const { items, ...rest } = await fetchStateEvents('door', range, endSec);
+  return { ...rest, doors: items };
+}
+
+/**
+ * On/off history for every switched light, in the same shape as doors:
+ * `{ range, start, end, switches: [{ id, label, initial, events: [{ ts, on }] }] }`.
+ */
+export async function fetchSwitchEvents(range = DEFAULT_RANGE, endSec = null) {
+  const { items, ...rest } = await fetchStateEvents('switch', range, endSec);
+  return { ...rest, switches: items };
 }
 
 /**
@@ -478,16 +517,16 @@ export async function fetchDoorEvents(range = DEFAULT_RANGE, endSec = null) {
  * Sensors with no recent data are still returned, with null values, so the UI
  * can show them as offline.
  */
-/** Temperature/humidity devices, as opposed to door contacts and meters. */
+/** Temperature/humidity devices, as opposed to doors, switches and meters. */
 const isClimate = (sensor) => sensor.kind === 'room' || sensor.kind === 'equipment';
 
 export async function fetchLatest() {
-  const doors = SENSORS.filter((sensor) => sensor.kind === 'door');
   const meters = SENSORS.filter((sensor) => sensor.kind === 'power');
-  const [ruuviRows, matterRows, doorStateRows, co2Rows, powerRows] = await Promise.all([
+  const [ruuviRows, matterRows, doorStateRows, switchStateRows, co2Rows, powerRows] = await Promise.all([
     latestRuuvi(sensorsForSource('ruuvi')),
     latestMatter(sensorsForSource('matter').filter((sensor) => isClimate(sensor))),
-    latestDoorStates(doors),
+    latestStates('door'),
+    latestStates('switch'),
     latestCo2(sensorsForSource('ruuvi').filter((sensor) => sensor.hasCo2)),
     latestPower(meters),
   ]);
@@ -501,10 +540,10 @@ export async function fetchLatest() {
     }
   }
 
-  const doorStates = new Map();
-  for (const row of doorStateRows) {
+  const states = new Map();
+  for (const row of [...doorStateRows, ...switchStateRows]) {
     const sensor = lookup('matter', row.key);
-    if (sensor?.kind === 'door') doorStates.set(sensor.id, row);
+    if (sensor && isEventDriven(sensor)) states.set(sensor.id, row);
   }
 
   const co2 = new Map();
@@ -516,12 +555,14 @@ export async function fetchLatest() {
   const now = Date.now();
   return SENSORS.map((sensor) => {
     const row = readings.get(sensor.id);
-    const state = doorStates.get(sensor.id);
-    // Door contacts are event-driven. Only climate sensors have a freshness
-    // timestamp; an unchanged door remains valid regardless of its age.
-    const ts = sensor.kind === 'door' ? null : row ? parseInfluxTime(row.time) : null;
+    const state = states.get(sensor.id);
+    // Door contacts and switches are event-driven. Only measuring sensors have
+    // a freshness timestamp; an unchanged door or light remains valid
+    // regardless of its age.
+    const eventDriven = isEventDriven(sensor);
+    const ts = eventDriven ? null : row ? parseInfluxTime(row.time) : null;
     const ageSec = ts == null ? null : Math.max(0, Math.round((now - ts) / 1000));
-    const stale = sensor.kind !== 'door' && (
+    const stale = !eventDriven && (
       ageSec == null || ageSec > (sensor.staleAfterSec ?? SOURCES[sensor.source].staleAfterSec)
     );
     const stateTs = state ? parseInfluxTime(state.state_time) : null;
@@ -542,7 +583,9 @@ export async function fetchLatest() {
       volts: row?.volts ?? null,
       amps: row?.amps ?? null,
       kwh: row?.kwh ?? null,
-      closed: sensor.kind === 'door' && state?.closed != null ? state.closed !== 0 : null,
+      closed: sensor.kind === 'door' && state?.closed != null ? truthy(state.closed) : null,
+      // Switched light only: whether the relay is on.
+      on: sensor.kind === 'switch' && state?.is_on != null ? truthy(state.is_on) : null,
       stateTs,
       ts,
       ageSec,
@@ -679,10 +722,11 @@ export async function fetchHistory(range = DEFAULT_RANGE, ids = null, endSec = n
   if (!RANGES[range]) throw new Error(`unknown range: ${range}`);
   const { bucketSec } = RANGES[range];
 
-  // Contact state changes are discrete events, not a temperature/humidity
-  // series. Keeping doors out of this contract avoids presenting null charts.
+  // Contact and on/off changes are discrete events, not a measured series.
+  // Keeping doors and switches out of this contract avoids presenting null
+  // charts.
   const wanted = (ids?.length ? SENSORS.filter((s) => ids.includes(s.id)) : SENSORS)
-    .filter((s) => s.kind !== 'door');
+    .filter((s) => !isEventDriven(s));
   if (!wanted.length) return { range, end: endSec, bucketSec, t: [], series: [] };
 
   const climate = wanted.filter(isClimate);

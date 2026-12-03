@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { doorSummary, openSpells } from '../web/src/doors.js';
+import { doorSummary, onSpells, openSpells } from '../web/src/doors.js';
 
 const min = 60_000;
 
@@ -26,4 +26,16 @@ test('a door already open when the window starts is clipped, not counted as an o
 
 test('an unknown starting state ignores a leading close', () => {
   assert.deepEqual(openSpells(null, [{ ts: 5 * min, closed: true }], 0, 60 * min), []);
+});
+
+test('onSpells pairs switching on with switching off', () => {
+  const events = [
+    { ts: 10 * min, on: true },
+    { ts: 25 * min, on: false },
+  ];
+  const spells = onSpells(false, events, 0, 60 * min);
+  assert.deepEqual(spells, [{ from: 10 * min, to: 25 * min, fromStart: false, ongoing: false }]);
+  assert.deepEqual(doorSummary(spells), { opens: 1, openSec: 15 * 60, longestSec: 15 * 60 });
+  // A light already on when the window opens is clipped and still running.
+  assert.deepEqual(onSpells(true, [], 0, 60 * min), [{ from: 0, to: 60 * min, fromStart: true, ongoing: true }]);
 });
