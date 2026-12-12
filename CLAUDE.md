@@ -56,7 +56,7 @@ at startup if neither is set.
 ## Architecture
 
 **The sensor registry is the spine.** `server/sensors.js` holds `SOURCES` (the
-two upstream schemas) and `SENSORS` (thirteen devices). Everything else — SQL
+two upstream schemas) and `SENSORS` (fourteen devices). Everything else — SQL
 generation, response shaping, staleness, battery units, the public `/api/sensors`
 payload — derives from it. Adding a sensor from an existing source is a one-line
 change there and nothing else. On the host, `config/sensors.json`

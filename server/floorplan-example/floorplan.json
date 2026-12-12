@@ -34,7 +34,8 @@
         "hallway": { "x": 90, "y": 370 },
         "network_power": { "x": 230, "y": 360 },
         "closet": { "x": 370, "y": 400 },
-        "garage": { "x": 640, "y": 400 }
+        "garage": { "x": 640, "y": 400 },
+        "garage_door": { "x": 520, "y": 455 }
       }
     },
     {
