@@ -97,6 +97,16 @@ export const DEFAULT_SENSORS = [
     key: 'Garage',
     noBattery: true,
   },
+  // Aqara Door and Window Sensor P2: node_id 10, on the main garage door. The
+  // `Garage` contact above stays a separate door. It reports battery_pct, so
+  // unlike the IKEA contacts its battery is shown.
+  {
+    id: 'garage_door',
+    label: 'Garage Door',
+    kind: 'door',
+    source: 'matter',
+    key: 'Garage door sensor',
+  },
   {
     id: 'back_door',
     label: 'Back Door',
