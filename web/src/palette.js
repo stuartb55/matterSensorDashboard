@@ -1,8 +1,10 @@
 // Colour follows the entity, never its rank: a room keeps the same hue
 // everywhere it appears, and filtering the chart never repaints the survivors.
 //
-// The eight categorical slots are assigned in the fixed validated order. There
-// are exactly eight rooms, so no slot is ever cycled or generated. Hot Water is
+// The eight categorical slots are assigned in the fixed validated order. A ninth
+// hue could not be told apart from these, so none is ever generated: the ninth
+// room shares the other bedroom's hue and is drawn dashed instead (see
+// DASHED_IDS), which makes hue and line style together its identity. Hot Water is
 // equipment on its own scale and never shares a plot with the rooms, so it
 // takes slot 1 without any risk of collision. The power meter is the same: its
 // own watt scale, never on a plot with anything else.
@@ -15,9 +17,16 @@ const SLOT_BY_ID = {
   kitchen: 6,
   hallway: 7,
   closet: 8,
+  bedroom_4: 2,
   hot_water: 1,
   network_power: 1,
 };
+
+/** Rooms that share a hue with another room and are told apart by a dashed line. */
+const DASHED_IDS = new Set(['bedroom_4']);
+
+/** The line dash for a sensor on a plot with other rooms, or undefined for solid. */
+export const seriesDash = (id) => (DASHED_IDS.has(id) ? [6, 4] : undefined);
 
 /**
  * Slots set in the server's sensors.json (`slot: 1-8`) for sensors the

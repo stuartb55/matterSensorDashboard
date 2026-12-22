@@ -174,7 +174,7 @@ export default function TimeChart({
                 idx,
                 left: u.valToPos(u.data[0][idx], 'x'),
                 rows: series
-                  .map((s) => ({ label: s.label, color: s.color, value: s.values[idx] }))
+                  .map((s) => ({ label: s.label, color: s.color, dash: s.dash, value: s.values[idx] }))
                   .filter((r) => r.value != null),
                 time: u.data[0][idx],
               });
@@ -228,7 +228,10 @@ export default function TimeChart({
           <div className="tooltip-time">{fmtTime(hover.time, range)}</div>
           {hover.rows.map((r) => (
             <div className="tooltip-row" key={r.label}>
-              <span className="tooltip-key" style={{ background: r.color }} />
+              <span
+                className={`tooltip-key${r.dash ? ' is-dashed' : ''}`}
+                style={r.dash ? { color: r.color } : { background: r.color }}
+              />
               {/* Labels come from the API — rendered as text, never as markup. */}
               <span className="tooltip-name">{r.label}</span>
               <span className="tooltip-val">
