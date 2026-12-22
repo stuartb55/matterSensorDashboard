@@ -357,6 +357,35 @@ const truthy = (v) => v !== 0 && v !== false;
 // query (measured 2026-12-22 on 1.9 million rows) against 9 ms for a week.
 const STATE_LOOKBACK_SEC = 7 * 86400;
 
+// Long enough for a poll or two to be missed (they come every ten minutes),
+// short enough that an old answer is never taken for the current one.
+const REACH_LOOKBACK = '35 minutes';
+
+/**
+ * Leak sensors the Matter server can't reach, as a set of keys. A quiet door is
+ * just closed, but a leak sensor that can't report must not pass for a dry one.
+ * Only an explicit "unreachable" counts: with no recent answer (the poller is
+ * down, say), or if this query fails, the sensor keeps its last known state.
+ */
+async function unreachableLeakSensors() {
+  const sensors = SENSORS.filter((s) => s.kind === 'leak');
+  if (!sensors.length) return new Set();
+  const { db, tag, reach } = SOURCES.matter;
+  const sql = `
+    SELECT DISTINCT ON (${tag}) ${tag} AS key, ${reach.col} AS reachable, time
+    FROM ${reach.table}
+    WHERE time > now() - INTERVAL '${REACH_LOOKBACK}'
+      AND ${tag} IN (${sqlList(sensors.map((s) => s.key))})
+    ORDER BY ${tag}, time DESC`;
+  try {
+    const rows = await query(db, sql);
+    return new Set(rows.filter((r) => r.reachable != null && !truthy(r.reachable)).map((r) => r.key));
+  } catch (err) {
+    console.warn(`reachability query failed: ${err.message}`);
+    return new Set();
+  }
+}
+
 /** Whether a kind's state column can be queried yet. */
 async function hasStateColumn(kind) {
   const { col, optional } = EVENT_KINDS[kind];
@@ -587,12 +616,22 @@ const isClimate = (sensor) => sensor.kind === 'room' || sensor.kind === 'equipme
 
 export async function fetchLatest() {
   const meters = SENSORS.filter((sensor) => sensor.kind === 'power');
-  const [ruuviRows, matterRows, doorStateRows, switchStateRows, leakStateRows, co2Rows, powerRows] = await Promise.all([
+  const [
+    ruuviRows,
+    matterRows,
+    doorStateRows,
+    switchStateRows,
+    leakStateRows,
+    unreachable,
+    co2Rows,
+    powerRows,
+  ] = await Promise.all([
     latestRuuvi(sensorsForSource('ruuvi')),
     latestMatter(sensorsForSource('matter').filter((sensor) => isClimate(sensor))),
     latestStates('door'),
     latestStates('switch'),
     latestStates('leak'),
+    unreachableLeakSensors(),
     latestCo2(sensorsForSource('ruuvi').filter((sensor) => sensor.hasCo2)),
     latestPower(meters),
   ]);
@@ -624,13 +663,13 @@ export async function fetchLatest() {
     const state = states.get(sensor.id);
     // Door contacts, switches and leak sensors are event-driven. Only measuring sensors have
     // a freshness timestamp; an unchanged door or light remains valid
-    // regardless of its age.
+    // regardless of its age. A leak sensor is stale once it can't be reached.
     const eventDriven = isEventDriven(sensor);
     const ts = eventDriven ? null : row ? parseInfluxTime(row.time) : null;
     const ageSec = ts == null ? null : Math.max(0, Math.round((now - ts) / 1000));
-    const stale = !eventDriven && (
-      ageSec == null || ageSec > (sensor.staleAfterSec ?? SOURCES[sensor.source].staleAfterSec)
-    );
+    const stale = eventDriven
+      ? sensor.kind === 'leak' && unreachable.has(sensor.key)
+      : ageSec == null || ageSec > (sensor.staleAfterSec ?? SOURCES[sensor.source].staleAfterSec);
     const stateTs = state ? parseInfluxTime(state.time) : null;
     return {
       id: sensor.id,

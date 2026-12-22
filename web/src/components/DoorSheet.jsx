@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Sheet, { CloseButton } from './Sheet.jsx';
 import { getDoorEvents, getLeakEvents, getSwitchEvents } from '../api.js';
 import { doorSummary, onSpells, openSpells, wetSpells } from '../doors.js';
+import { leakState } from '../leaks.js';
 import { fmtAge, fmtDuration, fmtTick, fmtTime } from '../format.js';
 
 const LIST_LIMIT = 30;
@@ -53,7 +54,7 @@ const KINDS = {
     list: (d) => d.leaks,
     spells: wetSpells,
     isActive: (e) => e.wet,
-    now: (r) => (r.wet == null ? 'Unknown' : r.wet ? 'Water' : 'Dry'),
+    now: (r) => leakState(r).text,
     noun: 'leak',
     activeTitle: 'Water detected',
     blocks: 'Each block is a time the sensor was wet.',
@@ -133,6 +134,8 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, rang
   );
   const summary = doorSummary(spells);
   const state = words.now(reading);
+  // Beside Offline, "changed 3h ago" would read as time spent offline.
+  const offline = state === 'Offline';
   const changedSec =
     reading.stateTs == null ? null : Math.max(0, Math.round((Date.now() - reading.stateTs) / 1000));
 
@@ -155,8 +158,16 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, rang
           <h2>{reading.label}</h2>
           <div className="sheet-now">
             <span className="hero">{state}</span>
-            <span>{changedSec == null ? 'no recorded change' : `changed ${fmtAge(changedSec)}`}</span>
+            {!offline && (
+              <span>{changedSec == null ? 'no recorded change' : `changed ${fmtAge(changedSec)}`}</span>
+            )}
           </div>
+          {reading.stale && (
+            <p className="sheet-note">
+              {offline && reading.wet === false && 'It was dry when last heard from. '}
+              The sensor can’t be reached, so it can’t report a change. Check its batteries and signal.
+            </p>
+          )}
         </div>
         <CloseButton onClose={onClose} />
       </div>

@@ -98,7 +98,9 @@ sensors (`kind: "leak"`, the `leak_detected` column, `/api/leaks/events`,
 `wet`) are the third. Their column is `optional`: InfluxDB creates it when the
 first leak sensor reports, and naming it before then would fail the query, so
 `hasStateColumn()` checks first. A wet sensor also raises `LeakNotice` above
-every section.
+every section. They are the only event-driven kind that can be `stale`:
+`unreachableLeakSensors()` reads the Thread poller's `thread.available`, because
+an unreachable leak sensor must not pass for a dry one.
 The whole frontend assumes this shared axis; charts, sparklines and tables index
 into it directly.
 

@@ -3,6 +3,7 @@ import { seriesVar } from '../palette.js';
 import { fmtAge, fmtCo2, fmtHum, fmtPower, fmtTemp } from '../format.js';
 import PlanDrawing, { roomPoints } from './PlanDrawing.jsx';
 import { binLabels, binOf, MEASURES, rampStep, roomValues } from '../heat.js';
+import { leakState } from '../leaks.js';
 import { lightsSummary } from '../lights.js';
 
 const DRAFT_KEY = 'floorplan-draft';
@@ -86,8 +87,8 @@ function describe(r, measure) {
     return { value: state, spoken: state };
   }
   if (r.kind === 'leak') {
-    const state = r.wet == null ? 'Unknown' : r.wet ? 'Water' : 'Dry';
-    return { value: state, spoken: r.wet ? 'water detected' : state };
+    const { text } = leakState(r);
+    return { value: text, spoken: r.wet ? 'water detected' : text };
   }
   if (r.kind === 'switch') {
     const state = r.on == null ? 'Unknown' : r.on ? 'On' : 'Off';
@@ -365,11 +366,7 @@ export default function FloorPlan({ plan, readings, onOpen, readOnly = false }) 
                     ? ' is-closed'
                     : ' is-open'
                 : r.kind === 'leak'
-                  ? r.wet == null
-                    ? ' is-unknown'
-                    : r.wet
-                      ? ' is-wet'
-                      : ' is-dry'
+                  ? ` ${leakState(r).cls}`
                 : r.kind === 'lights'
                   ? ` is-lights is-${lightsSummary(r).state}`
                   : r.kind === 'switch'

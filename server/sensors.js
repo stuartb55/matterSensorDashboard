@@ -41,6 +41,9 @@ export const SOURCES = {
     // Leak sensor (1 water, 0 dry), written only when it changes. The column
     // doesn't exist until the first leak sensor has reported.
     leak: 'leak_detected',
+    // Written every ten minutes for every Thread device by a separate poller:
+    // whether the Matter server can reach it (1) or not (0).
+    reach: { table: 'thread', col: 'available' },
     // Electrical measurements from a power meter (Shelly 1PM Gen4). Every
     // value arrives on its own row (power and current only when they change,
     // energy once a minute), so each one is ranked independently. `scale` converts the stored value to the

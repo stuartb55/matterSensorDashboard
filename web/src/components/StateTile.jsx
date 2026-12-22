@@ -1,4 +1,5 @@
 import { fmtAge } from '../format.js';
+import { leakState } from '../leaks.js';
 import { lightsSummary } from '../lights.js';
 
 /** "3h", "2d", "now": the age alone, for tiles too narrow for "ago". */
@@ -21,12 +22,13 @@ function describe(item) {
     };
   }
   if (item.kind === 'leak') {
-    const { wet } = item;
+    const { text, cls } = leakState(item);
     return {
-      cls: wet == null ? 'is-unknown' : wet ? 'is-wet' : 'is-dry',
+      cls,
       dot: 'door-indicator',
-      text: wet == null ? 'Unknown' : wet ? 'Water' : 'Dry',
-      side: shortAge(item.stateTs),
+      text,
+      // Beside Offline, the age of the last change would read as time offline.
+      side: text === 'Offline' ? '' : shortAge(item.stateTs),
       sideSpoken: 'last changed',
     };
   }
