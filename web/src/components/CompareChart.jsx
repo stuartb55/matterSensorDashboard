@@ -7,11 +7,11 @@ import { bridgeGaps } from '../format.js';
 /**
  * All rooms on one temperature scale.
  *
- * Eight rooms take the eight fixed categorical slots; the ninth shares a hue and
- * is dashed, so no hue is ever generated. Hot Water is excluded — a tank sitting near 47°C on
+ * Eight rooms take the eight fixed categorical slots; each later one shares a hue
+ * and is dashed, so no hue is ever generated. Hot Water is excluded — a tank sitting near 47°C on
  * a shared axis flattens every room curve into a straight line.
  *
- * Nine lines converge too much for direct end-labels, so identity comes from
+ * Ten lines converge too much for direct end-labels, so identity comes from
  * the legend and the tooltip, with the table view as the non-visual equivalent.
  */
 export default function CompareChart({ t, series, bucketSec, range, rangeLabel }) {

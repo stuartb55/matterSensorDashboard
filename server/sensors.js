@@ -94,6 +94,8 @@ export const DEFAULT_SENSORS = [
   { id: 'closet', label: 'Closet', kind: 'room', source: 'matter', key: 'Closet' },
   // IKEA TIMMERFLOTTE: node_id 14.
   { id: 'bedroom_4', label: '4th Bedroom', kind: 'room', source: 'matter', key: '4th bedroom' },
+  // IKEA TIMMERFLOTTE: node_id 17.
+  { id: 'ensuite', label: 'Ensuite', kind: 'room', source: 'matter', key: 'Ensuite' },
   // IKEA TIMMERFLOTTE: node_id 16, outdoors. Not a room, so it stays out of
   // the tiles, the room comparison and the averages: it is the outside
   // temperature in the header, Trends and the gas figures, ahead of
