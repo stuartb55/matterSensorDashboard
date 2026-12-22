@@ -44,6 +44,12 @@ export const getSwitchEvents = (range, signal, end = null) =>
     signal,
   );
 
+export const getLeakEvents = (range, signal, end = null) =>
+  getJson(
+    `/api/leaks/events?${new URLSearchParams(end == null ? { range } : { range, end: String(end) })}`,
+    signal,
+  );
+
 export const getWeather = (signal) => getJson('/api/weather', signal);
 
 export const getDaily = (signal) => getJson('/api/daily', signal);

@@ -30,6 +30,7 @@
         "living_room": { "x": 190, "y": 150 },
         "ruuvi_air": { "x": 100, "y": 240 },
         "kitchen": { "x": 580, "y": 150 },
+        "kitchen_sink": { "x": 690, "y": 240 },
         "back_door": { "x": 770, "y": 70 },
         "hallway": { "x": 90, "y": 370 },
         "network_power": { "x": 230, "y": 360 },

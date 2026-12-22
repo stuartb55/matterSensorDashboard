@@ -10,6 +10,7 @@ import {
   fetchHistory,
   fetchDoorEvents,
   fetchSwitchEvents,
+  fetchLeakEvents,
   feedHealth,
   probeUpstream,
   publicRanges,
@@ -204,11 +205,13 @@ app.get('/api/history', async (req, reply) => {
   }
 });
 
-// Doors and switched lights share a shape: the state when the range opened,
-// then each change. Both read event-driven rows from the matter database.
+// Doors, switched lights and leak sensors share a shape: the state when the
+// range opened, then each change. All read event-driven rows from the matter
+// database.
 for (const [route, fetchEvents] of [
   ['/api/doors/events', fetchDoorEvents],
   ['/api/switches/events', fetchSwitchEvents],
+  ['/api/leaks/events', fetchLeakEvents],
 ]) {
   app.get(route, async (req, reply) => {
     const range = String(req.query.range || DEFAULT_RANGE);

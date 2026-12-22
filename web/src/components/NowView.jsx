@@ -14,7 +14,7 @@ function Head({ title, children }) {
 
 /**
  * Every current value on one screen: rooms first, then equipment and meters,
- * doors, and lights. Charts, lists and explanations live in the sheet each
+ * doors and leak sensors, and lights. Charts, lists and explanations live in the sheet each
  * tile opens.
  */
 export default function NowView({
@@ -30,6 +30,7 @@ export default function NowView({
 }) {
   const of = (kind) => (readings ?? []).filter((r) => r.kind === kind);
   const doors = of('door');
+  const leaks = of('leak');
   const switches = of('switch');
   const hue = lights ?? [];
   const measured = (Card) => (r) => (
@@ -61,11 +62,12 @@ export default function NowView({
         {of('power').map(measured(PowerCard))}
       </div>
 
-      {doors.length > 0 && (
+      {(doors.length > 0 || leaks.length > 0) && (
         <>
-          <Head title="Doors" />
+          {/* One heading for both, to keep every value on one phone screen. */}
+          <Head title={!leaks.length ? 'Doors' : doors.length ? 'Doors and leaks' : 'Leaks'} />
           <div className="grid state-tiles">
-            {doors.map((r) => (
+            {[...doors, ...leaks].map((r) => (
               <StateTile key={r.id} item={r} onOpen={onOpen} />
             ))}
           </div>

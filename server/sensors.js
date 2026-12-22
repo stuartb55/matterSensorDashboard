@@ -38,6 +38,9 @@ export const SOURCES = {
     contact: 'contact_closed',
     // On/off state of a relay (1 on, 0 off), written only when it changes.
     onoff: 'switch_on',
+    // Leak sensor (1 water, 0 dry), written only when it changes. The column
+    // doesn't exist until the first leak sensor has reported.
+    leak: 'leak_detected',
     // Electrical measurements from a power meter (Shelly 1PM Gen4). Every
     // value arrives on its own row (power and current only when they change,
     // energy once a minute), so each one is ranked independently. `scale` converts the stored value to the
@@ -139,9 +142,12 @@ export const DEFAULT_SENSORS = [
     key: 'Garage light',
     noBattery: true,
   },
+  // IKEA KLIPPBOK water leak sensor, under the kitchen sink. Like a door it
+  // reports only when it gets wet or dries out.
+  { id: 'kitchen_sink', label: 'Kitchen sink', kind: 'leak', source: 'matter', key: 'Kitchen sink' },
 ];
 
-const KINDS = new Set(['room', 'equipment', 'door', 'power', 'switch']);
+const KINDS = new Set(['room', 'equipment', 'door', 'power', 'switch', 'leak']);
 const ID_RE = /^[a-z0-9_]+$/;
 
 /**
@@ -169,7 +175,7 @@ export function validateSensors(list) {
     if (!SOURCES[source]) fail(`source must be one of ${Object.keys(SOURCES).join(', ')}`);
     if (typeof key !== 'string' || !key) fail('key (the tag value upstream) is required');
     if (raw.hasCo2 && source !== 'ruuvi') fail('hasCo2 only applies to ruuvi sensors');
-    if ((kind === 'door' || kind === 'switch') && source !== 'matter') fail(`${kind} sensors must use the matter source`);
+    if (['door', 'switch', 'leak'].includes(kind) && source !== 'matter') fail(`${kind} sensors must use the matter source`);
     if (raw.slot != null && !(Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= 8)) {
       fail('slot must be a whole number from 1 to 8');
     }

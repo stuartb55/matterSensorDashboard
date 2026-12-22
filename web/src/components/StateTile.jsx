@@ -8,7 +8,7 @@ function shortAge(stateTs) {
   return text === 'just now' ? 'now' : text.replace(' ago', '');
 }
 
-/** How a door, a switched light or a Hue room reads on its tile. */
+/** How a door, a leak sensor, a switched light or a Hue room reads on its tile. */
 function describe(item) {
   if (item.kind === 'door') {
     const { closed } = item;
@@ -16,6 +16,16 @@ function describe(item) {
       cls: closed == null ? 'is-unknown' : closed ? 'is-closed' : 'is-open',
       dot: 'door-indicator',
       text: closed == null ? 'Unknown' : closed ? 'Closed' : 'Open',
+      side: shortAge(item.stateTs),
+      sideSpoken: 'last changed',
+    };
+  }
+  if (item.kind === 'leak') {
+    const { wet } = item;
+    return {
+      cls: wet == null ? 'is-unknown' : wet ? 'is-wet' : 'is-dry',
+      dot: 'door-indicator',
+      text: wet == null ? 'Unknown' : wet ? 'Water' : 'Dry',
       side: shortAge(item.stateTs),
       sideSpoken: 'last changed',
     };
