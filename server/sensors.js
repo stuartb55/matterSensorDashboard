@@ -142,6 +142,9 @@ export const DEFAULT_SENSORS = [
     key: 'Garage light',
     noBattery: true,
   },
+  // IKEA KLIPPBOK water leak sensor, under the kitchen sink. Like a door it
+  // reports only when it gets wet or dries out.
+  { id: 'kitchen_sink', label: 'Kitchen sink', kind: 'leak', source: 'matter', key: 'Kitchen sink' },
 ];
 
 const KINDS = new Set(['room', 'equipment', 'door', 'power', 'switch', 'leak']);
