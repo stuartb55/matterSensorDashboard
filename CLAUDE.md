@@ -120,7 +120,7 @@ records one row per room per minute (`hue_rooms` in `HUE_HISTORY_DB`) with its
 own token, `HUE_HISTORY_TOKEN`, and reads it back bucketed onto the shared axis
 for `/api/lights/history` and `LightSheet.jsx`. This recorder is the only
 thing in the dashboard that writes to InfluxDB; without the token it doesn't
-run and light cards have no History button. There is no light control. Floor plan
+run and light sheets list only what is on now. There is no light control. Floor plan
 markers accept `lights:` ids by pattern, since they are not in the registry. A
 bridge failure dims the Lights section but never sets the sensor error banner.
 
@@ -141,6 +141,13 @@ or serial; error messages never include request URLs for the same reason.
 `web/src/gas.js` regroups it into local days and divides each day's gas by
 the indoor-outdoor gap (rooms from `/api/daily`, outside from Open-Meteo), so
 `GasPanel.jsx` can show whether a change to the heating worked.
+
+**The page opens on current values only.** `NowView.jsx` shows every value on
+one phone screen; Plan, Trends, Energy and all the sheets are lazy chunks,
+fetched in idle time once readings are up. Keep uPlot out of the entry chunk,
+and don't fetch `/api/gas` or `/api/daily` on open: `/api/daily` is a month of
+Ruuvi rows and starves the queries the first screen is waiting for.
+`RangeBar.jsx` appears in Trends and in each sheet, sharing one range.
 
 **Frontend state lives in `App.jsx`.** It owns the selected range and both
 polling loops (latest every 30s, history every 120s), pauses them on

@@ -581,6 +581,7 @@ export default function DetailSheet({
   range,
   rangeLabel,
   daily,
+  rangeBar,
   onClose,
 }) {
   const [showTable, setShowTable] = useState(false);
@@ -633,8 +634,9 @@ export default function DetailSheet({
               {battery && ` · battery ${battery}`}
             </div>
           </div>
-<CloseButton onClose={onClose} />
+          <CloseButton onClose={onClose} />
         </div>
+        {rangeBar}
 
         {!hasHistory ? (
           <p className="empty">No history for this sensor in the selected range.</p>

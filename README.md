@@ -33,9 +33,23 @@ npm run dev:server     # API on :8090, serves web/dist if built
 npm run dev:web        # Vite dev server on :5174, proxies /api to :8090
 ```
 
+## Layout
+
+Four sections, on a bar at the bottom of a phone and along the top elsewhere:
+
+- **Now**: every current value on one phone screen. Rooms, hot water and the
+  power meter as small tiles with a sparkline, then doors and lights. Tap any
+  of them for its history.
+- **Plan**: the floor plan, a whole floor fitted to the screen.
+- **Trends**: the room comparison and inside against outside.
+- **Energy**: the power meter and heating gas.
+
+The time range buttons sit in Trends and in every detail sheet. The section is
+kept in the address (`/#trends`), so it can be bookmarked.
+
 ## Floor plan
 
-The Floor plan section draws each floor of the house and pins every sensor's
+The Plan section draws each floor of the house and pins every sensor's
 live reading where it is. Tap a sensor to open its detail sheet.
 
 The plan is drawn in the browser as SVG from a JSON layout of rooms, doors,
@@ -133,8 +147,8 @@ replaces the built-in list entirely:
 ## Hue lights
 
 Philips Hue lights are read live from the Hue Bridge's local API and shown
-view-only: one card per room set up in the Hue app, with each bulb's on/off
-state and brightness. Nothing is written to the bridge, so there is no light
+view-only: one tile per room set up in the Hue app, which opens a list of each
+bulb's on/off state and brightness. Nothing is written to the bridge, so there is no light
 control.
 
 Set two values in `.env` (see `.env.example`):
@@ -155,8 +169,7 @@ it appears in **Edit positions** as "<room> lights" and is stored in
 The bridge only knows what is on now. To look back, the server can record each
 Hue room's state into InfluxDB once a minute: how many lights are on, how many
 there are, how many are unreachable and the average brightness, one row per
-room in table `hue_rooms`. Each Lights card then gets a **History** link (as
-does the room's floor plan marker) opening a chart of how much of each
+room in table `hue_rooms`. Each room's sheet then adds a chart of how much of each
 interval the room had a light on, with total time on over the selected range.
 
 This is the only thing the dashboard writes to InfluxDB, so it uses its own
@@ -169,15 +182,15 @@ Create both with the InfluxDB 3 CLI, for example
 `influxdb3 create database hue` and then a token with read and write
 permission on that database (or an admin token on InfluxDB 3 Core, which has
 no per-database tokens). Without `HUE_HISTORY_TOKEN` nothing is recorded and
-the History links don't appear. History starts when recording starts; a gap in
+the sheet lists only what is on now. History starts when recording starts; a gap in
 recording shows as a gap, never as "off".
 
 ## Wall display
 
 **Wall display** at the bottom of the page (or `/?wall` in the address, which a
 tablet can bookmark) turns the page into a display for a wall-mounted tablet:
-a large clock in place of the title, larger type, no range buttons, trends or
-plan editing, and the screen kept awake where the browser allows it. It
+a large clock in place of the title, larger type, every current value and then
+the plan on one page, no section bar or plan editing, and the screen kept awake where the browser allows it. It
 reloads itself twice a day so it picks up new builds.
 
 ## Hot water

@@ -1,16 +1,16 @@
 import { useMemo } from 'react';
 import Sparkline from './Sparkline.jsx';
 import { seriesVar } from '../palette.js';
-import { bridgeGaps, energyUsed, fmtAge, fmtElectrical, fmtEnergy, fmtPower } from '../format.js';
+import { bridgeGaps, energyUsed, fmtAge, fmtEnergy, fmtPower } from '../format.js';
 
 /**
- * Stat tile for a power meter: what is being drawn right now, how much energy
- * went through it over the selected range, and the shape of the load.
+ * Compact tile for a power meter: what is being drawn right now, how much
+ * energy went through it over the selected range, and the shape of the load.
  */
 export default function PowerCard({ reading, history, bucketSec, rangeLabel, onOpen }) {
-  const { id, label, watts, volts, amps, stale, ageSec } = reading;
+  const { id, label, watts, stale, ageSec } = reading;
   const now = fmtPower(watts);
-  // Consumption reads the raw series — never the bridged copy.
+  // Consumption reads the raw series, never the bridged copy.
   const used = useMemo(() => energyUsed(history, bucketSec), [history, bucketSec]);
 
   const sparkValues = useMemo(
@@ -18,17 +18,15 @@ export default function PowerCard({ reading, history, bucketSec, rangeLabel, onO
     [history, bucketSec],
   );
 
-  const usedText = used
-    ? `${used.estimated ? '≈ ' : ''}${fmtEnergy(used.kwh)} kWh over ${rangeLabel}`
-    : null;
+  const usedText = used ? `${used.estimated ? '≈ ' : ''}${fmtEnergy(used.kwh)} kWh` : null;
 
   return (
     <button
       type="button"
-      className={`card${stale ? ' is-stale' : ''}`}
+      className={`card tile${stale ? ' is-stale' : ''}`}
       onClick={() => onOpen(id)}
       aria-label={`${label}, using ${now.value} ${now.unit === 'kW' ? 'kilowatts' : 'watts'}${
-        usedText ? `, ${usedText}` : ''
+        usedText ? `, ${usedText} over ${rangeLabel}` : ''
       }. Open detail.`}
     >
       <div className="card-top">
@@ -41,19 +39,17 @@ export default function PowerCard({ reading, history, bucketSec, rangeLabel, onO
         )}
       </div>
 
-      <div className="card-value">
-        <span className="card-temp">{now.value}</span>
-        <span className="card-unit">{now.unit}</span>
+      <div className="tile-values">
+        <span className="tile-main">
+          {now.value}
+          <span className="tile-unit">{now.unit}</span>
+        </span>
+        {usedText && <span className="tile-side">{usedText}</span>}
       </div>
 
-      <div className="card-sub">
-        {usedText && <span>{usedText}</span>}
-        {(volts != null || amps != null) && (
-          <span className="delta">{fmtElectrical(volts, amps)}</span>
-        )}
+      <div className="tile-spark">
+        {sparkValues && <Sparkline values={sparkValues} color={seriesVar(id)} height={22} />}
       </div>
-
-      {sparkValues && <Sparkline values={sparkValues} color={seriesVar(id)} />}
     </button>
   );
 }

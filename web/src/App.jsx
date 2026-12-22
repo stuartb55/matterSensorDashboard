@@ -1,19 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { registerSlots } from './palette.js';
 import { getFloorplan, getGas, getHistory, getLatest, getLights, getDaily, getSensors, getWeather } from './api.js';
+import { dayEnd, fmtDayLabel } from './days.js';
 import { fmtAge, fmtDuration, fmtHum, fmtTemp } from './format.js';
-import SensorCard from './components/SensorCard.jsx';
-import DoorCard from './components/DoorCard.jsx';
-import SwitchCard from './components/SwitchCard.jsx';
+import NavBar from './components/NavBar.jsx';
+import NowView from './components/NowView.jsx';
 import PowerCard from './components/PowerCard.jsx';
-import LightCard from './components/LightCard.jsx';
-import CompareChart from './components/CompareChart.jsx';
-import OutsideChart from './components/OutsideChart.jsx';
-import GasPanel from './components/GasPanel.jsx';
-import DetailSheet from './components/DetailSheet.jsx';
-import DoorSheet from './components/DoorSheet.jsx';
-import LightSheet from './components/LightSheet.jsx';
-import FloorPlan from './components/FloorPlan.jsx';
+import RangeBar from './components/RangeBar.jsx';
+
+// Only the current readings are needed to open the page. Everything that draws
+// a chart or the plan is a separate chunk, fetched once the readings are up.
+const LAZY = {
+  CompareChart: () => import('./components/CompareChart.jsx'),
+  OutsideChart: () => import('./components/OutsideChart.jsx'),
+  GasPanel: () => import('./components/GasPanel.jsx'),
+  FloorPlan: () => import('./components/FloorPlan.jsx'),
+  DetailSheet: () => import('./components/DetailSheet.jsx'),
+  DoorSheet: () => import('./components/DoorSheet.jsx'),
+  LightSheet: () => import('./components/LightSheet.jsx'),
+};
+const CompareChart = lazy(LAZY.CompareChart);
+const OutsideChart = lazy(LAZY.OutsideChart);
+const GasPanel = lazy(LAZY.GasPanel);
+const FloorPlan = lazy(LAZY.FloorPlan);
+const DetailSheet = lazy(LAZY.DetailSheet);
+const DoorSheet = lazy(LAZY.DoorSheet);
+const LightSheet = lazy(LAZY.LightSheet);
 
 const LATEST_POLL_MS = 30_000;
 const HISTORY_POLL_MS = 120_000;
@@ -48,24 +60,6 @@ function FeedNotice({ feeds }) {
   );
 }
 
-const pad2 = (n) => String(n).padStart(2, '0');
-const todayKey = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-};
-
-/** Epoch seconds at the end of a local YYYY-MM-DD day (midnight after it). */
-function dayEnd(day) {
-  if (!day) return null;
-  const [y, m, d] = day.split('-').map(Number);
-  return Math.floor(new Date(y, m - 1, d + 1).getTime() / 1000);
-}
-
-function fmtDayLabel(day) {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString([], { day: 'numeric', month: 'short' });
-}
-
 /** Warmest and coolest room right now, among those reporting. */
 function RoomsSummary({ rooms }) {
   const live = rooms.filter((r) => !r.stale && r.tempC != null);
@@ -78,16 +72,6 @@ function RoomsSummary({ rooms }) {
       Warmest {warm.label} {fmtTemp(warm.tempC)}°, coolest {cool.label} {fmtTemp(cool.tempC)}°, a
       spread of {(warm.tempC - cool.tempC).toFixed(1)}°.
     </p>
-  );
-}
-
-function OfflineNote({ count }) {
-  if (!count) return null;
-  return (
-    <span className="card-note">
-      <span className="dot bad" aria-hidden="true" />
-      {count} offline
-    </span>
   );
 }
 
@@ -155,6 +139,15 @@ function Clock() {
 // A wall display runs for weeks; reloading twice a day picks up new builds.
 const WALL_RELOAD_MS = 12 * 3600_000;
 
+const DEFAULT_RANGE = '24h';
+const VIEWS = ['now', 'plan', 'trends', 'energy'];
+
+/** The section named in the address, so a reload or bookmark keeps it. */
+function viewFromHash() {
+  const key = window.location.hash.slice(1);
+  return VIEWS.includes(key) ? key : 'now';
+}
+
 export default function App() {
   const [wall, setWall] = useState(isWallUrl);
   useWakeLock(wall);
@@ -166,7 +159,15 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [wall]);
 
-  const [range, setRange] = useState('24h');
+  // Which section is showing. Each fetches only what it needs, when opened.
+  const [view, setView] = useState(viewFromHash);
+  const openView = useCallback((next) => {
+    setView(next);
+    window.history.replaceState(null, '', next === 'now' ? window.location.pathname : `#${next}`);
+    window.scrollTo(0, 0);
+  }, []);
+
+  const [range, setRange] = useState(DEFAULT_RANGE);
   // Range presets come from the server, the only place they are defined.
   const [ranges, setRanges] = useState([]);
   const [readings, setReadings] = useState(null);
@@ -352,9 +353,12 @@ export default function App() {
     return () => ac.abort();
   }, [selected, loadDaily]);
 
-  // Gas is fetched on its own slow schedule. Its per-degree figure needs the
-  // rooms' daily means, so the calendar-day data comes with it.
+  // Gas is fetched when the Energy section is open, then on its own slow
+  // schedule. Its per-degree figure needs the rooms' daily means, a month of
+  // readings for the database to work through, so neither runs on opening.
+  const showEnergy = view === 'energy' && !wall;
   useEffect(() => {
+    if (!showEnergy) return undefined;
     const ac = new AbortController();
     const load = () => {
       if (document.hidden) return;
@@ -373,7 +377,18 @@ export default function App() {
       clearInterval(timer);
       ac.abort();
     };
-  }, [loadDaily]);
+  }, [showEnergy, loadDaily]);
+
+  // With the readings on screen, fetch the other sections' code in idle time
+  // so the first tap on any of them is instant.
+  const ready = readings != null;
+  useEffect(() => {
+    if (!ready) return undefined;
+    const timer = setTimeout(() => {
+      for (const load of Object.values(LAZY)) load().catch(() => {});
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [ready]);
 
   const seriesById = useMemo(() => {
     const map = new Map();
@@ -384,9 +399,6 @@ export default function App() {
   const baseLabel = ranges.find((r) => r.key === range)?.label.toLowerCase() ?? range;
   const rangeLabel = end == null ? baseLabel : `the ${baseLabel} to the end of ${fmtDayLabel(day)}`;
   const rooms = readings?.filter((r) => r.kind === 'room') ?? [];
-  const equipment = readings?.filter((r) => r.kind === 'equipment') ?? [];
-  const doors = readings?.filter((r) => r.kind === 'door') ?? [];
-  const switches = readings?.filter((r) => r.kind === 'switch') ?? [];
   const meters = readings?.filter((r) => r.kind === 'power') ?? [];
   const selectedReading = readings?.find((r) => r.id === selected) ?? null;
   // The floor plan places Hue rooms alongside sensors. If the bridge stops
@@ -397,7 +409,6 @@ export default function App() {
     ...l,
     label: `${l.label} lights`,
     stale: Boolean(lightsError),
-    history: lightsHistory,
   }));
   const selectedLight = lightRooms.find((l) => l.id === selected) ?? null;
   const planItems = readings ? [...readings, ...lightRooms] : readings;
@@ -407,9 +418,32 @@ export default function App() {
     null,
   );
   const offline = readings?.filter((r) => r.stale).length ?? 0;
-  const roomsOffline = rooms.filter((r) => r.stale).length;
-  const equipmentOffline = equipment.filter((r) => r.stale).length;
-  const metersOffline = meters.filter((r) => r.stale).length;
+
+  const rangeBar = <RangeBar {...{ ranges, range, setRange, day, setDay }} />;
+  const closeSheet = useCallback(() => setSelected(null), []);
+  const now = (
+    <NowView
+      readings={readings}
+      lights={lights}
+      lightsError={lightsError}
+      lightsDown={lightsDown}
+      history={history}
+      seriesById={seriesById}
+      rangeLabel={rangeLabel}
+      onResetRange={
+        range !== DEFAULT_RANGE || day
+          ? () => {
+              setRange(DEFAULT_RANGE);
+              setDay(null);
+            }
+          : null
+      }
+      onOpen={setSelected}
+    />
+  );
+  const floorPlan = plan && (
+    <FloorPlan plan={plan} readings={planItems} onOpen={setSelected} readOnly={wall} />
+  );
 
   return (
     <div className="app">
@@ -445,201 +479,83 @@ export default function App() {
 
       {!error && <FeedNotice feeds={feeds} />}
 
-      {/* One filter row, above everything it scopes. The wall display always
-          shows the default range, so it has none. */}
-      {!wall && (
-        <div className="filters" role="group" aria-label="Time range">
-          {ranges.map((r) => (
-            <button
-              key={r.key}
-              type="button"
-              className="range-btn"
-              aria-pressed={range === r.key}
-              onClick={() => setRange(r.key)}
-            >
-              {r.label}
-            </button>
-          ))}
-          <label className={`range-btn date-pick${day ? ' is-set' : ''}`}>
-            <span>{day ? `To ${fmtDayLabel(day)}` : 'Pick a day'}</span>
-            <input
-              type="date"
-              aria-label="Show the range ending on this day"
-              value={day ?? ''}
-              max={todayKey()}
-              onChange={(e) => setDay(e.target.value && e.target.value < todayKey() ? e.target.value : null)}
-            />
-          </label>
-          {day && (
-            <button type="button" className="range-btn" onClick={() => setDay(null)}>
-              Back to now
-            </button>
-          )}
-        </div>
-      )}
+      {!wall && <NavBar view={view} onChange={openView} hasPlan={plan != null || view === 'plan'} />}
 
       {!readings ? (
         <p className="empty">{error ? 'No readings available.' : 'Loading sensors…'}</p>
       ) : (
-        <div className={refetching ? 'is-refetching' : undefined}>
-          {plan && (
+        <Suspense fallback={<p className="empty">Loading…</p>}>
+          {/* The wall display has no navigation: every current value, then
+              the plan, on one page. */}
+          {wall && (
             <>
-              <div className="section-head">
-                <h2>Floor plan</h2>
-                <OfflineNote count={offline} />
-              </div>
-              <FloorPlan plan={plan} readings={planItems} onOpen={setSelected} readOnly={wall} />
+              {now}
+              {floorPlan && <div className="wall-plan">{floorPlan}</div>}
             </>
           )}
 
-          {doors.length > 0 && (
-            <>
-              <div className="section-head">
-                <h2>Doors</h2>
-              </div>
-              <div className="grid door-grid">
-                {doors.map((r) => (
-                  <DoorCard key={r.id} reading={r} onOpen={setSelected} />
-                ))}
-              </div>
-            </>
-          )}
+          {!wall && view === 'now' && now}
 
-          {(switches.length > 0 || (lights && lights.length > 0) || (lightsError && lightsDown)) && (
+          {!wall && view === 'plan' && (floorPlan ?? <p className="empty">No floor plan.</p>)}
+
+          {!wall && view === 'trends' && (
             <>
-              <div className="section-head">
-                <h2>Lights</h2>
-                {lightsError && (
-                  <span className="card-note">
-                    <span className="dot bad" aria-hidden="true" />
-                    Hue Bridge unreachable
-                  </span>
-                )}
-              </div>
-              {/* Switched lights come from Matter, not the bridge, so they
-                  never dim when the bridge is unreachable. */}
-              {switches.length > 0 && (
-                <div className="grid door-grid">
-                  {switches.map((r) => (
-                    <SwitchCard key={r.id} reading={r} onOpen={setSelected} />
-                  ))}
+              {rangeBar}
+              <RoomsSummary rooms={rooms} />
+              {!history ? (
+                <p className="empty">Loading…</p>
+              ) : (
+                <div className={`stack${refetching ? ' is-refetching' : ''}`}>
+                  <CompareChart
+                    t={history.t}
+                    series={history.series}
+                    bucketSec={history.bucketSec}
+                    range={range}
+                    rangeLabel={rangeLabel}
+                  />
+                  <OutsideChart
+                    t={history.t}
+                    series={history.series}
+                    bucketSec={history.bucketSec}
+                    weather={weather}
+                    range={range}
+                    rangeLabel={rangeLabel}
+                  />
                 </div>
               )}
-              {lights?.length > 0 ? (
-                <div className={`grid${lightsError ? ' is-stale-group' : ''}`}>
-                  {lights.map((room) => (
-                    <LightCard
-                      key={room.id}
-                      room={room}
-                      onOpen={lightsHistory && !wall ? setSelected : null}
+            </>
+          )}
+
+          {!wall && view === 'energy' && (
+            <div className="stack">
+              {meters.length > 0 && (
+                <div className="grid">
+                  {meters.map((r) => (
+                    <PowerCard
+                      key={r.id}
+                      reading={r}
+                      history={seriesById.get(r.id)}
+                      bucketSec={history?.bucketSec}
+                      rangeLabel={rangeLabel}
+                      onOpen={setSelected}
                     />
                   ))}
                 </div>
-              ) : lightsError && lightsDown ? (
-                <div className="notice error" role="status">
-                  <span>
-                    No light states yet.{' '}
-                    <span style={{ color: 'var(--text-muted)' }}>{lightsError}</span>
-                  </span>
-                </div>
-              ) : null}
-            </>
+              )}
+              {gas && <GasPanel gas={gas} daily={daily} weather={weather} />}
+            </div>
           )}
-
-          <div className="section-head">
-            <h2>Rooms</h2>
-            <OfflineNote count={roomsOffline} />
-          </div>
-          <RoomsSummary rooms={rooms} />
-          <div className="grid">
-            {rooms.map((r) => (
-              <SensorCard
-                key={r.id}
-                reading={r}
-                history={seriesById.get(r.id)}
-                bucketSec={history?.bucketSec}
-                rangeLabel={rangeLabel}
-                onOpen={setSelected}
-              />
-            ))}
-          </div>
-
-          {equipment.length > 0 && (
-            <>
-              <div className="section-head">
-                <h2>Equipment</h2>
-                <OfflineNote count={equipmentOffline} />
-              </div>
-              <div className="grid">
-                {equipment.map((r) => (
-                  <SensorCard
-                    key={r.id}
-                    reading={r}
-                    history={seriesById.get(r.id)}
-                    bucketSec={history?.bucketSec}
-                    rangeLabel={rangeLabel}
-                    onOpen={setSelected}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          {(meters.length > 0 || (gas && !wall)) && (
-            <>
-              <div className="section-head">
-                <h2>Energy</h2>
-                <OfflineNote count={metersOffline} />
-              </div>
-              {meters.length > 0 && <div className="grid">
-                {meters.map((r) => (
-                  <PowerCard
-                    key={r.id}
-                    reading={r}
-                    history={seriesById.get(r.id)}
-                    bucketSec={history?.bucketSec}
-                    rangeLabel={rangeLabel}
-                    onOpen={setSelected}
-                  />
-                ))}
-              </div>}
-              {gas && !wall && <GasPanel gas={gas} daily={daily} weather={weather} />}
-            </>
-          )}
-
-          {history && !wall && (
-            <>
-              <div className="section-head">
-                <h2>Trends</h2>
-              </div>
-              <CompareChart
-                t={history.t}
-                series={history.series}
-                bucketSec={history.bucketSec}
-                range={range}
-                rangeLabel={rangeLabel}
-              />
-              <OutsideChart
-                t={history.t}
-                series={history.series}
-                bucketSec={history.bucketSec}
-                weather={weather}
-                range={range}
-                rangeLabel={rangeLabel}
-              />
-            </>
-          )}
-        </div>
+        </Suspense>
       )}
 
-      <footer className="app-foot">
+      {(wall || view === 'now') && <footer className="app-foot">
         <button
           type="button"
           className="link-btn"
           onClick={() => {
             // The wall display shows the live default range.
             if (!wall) {
-              setRange('24h');
+              setRange(DEFAULT_RANGE);
               setDay(null);
             }
             setWall(!wall);
@@ -647,25 +563,29 @@ export default function App() {
         >
           {wall ? 'Leave wall display' : 'Wall display'}
         </button>
-      </footer>
+      </footer>}
 
+      <Suspense fallback={null}>
       {(selectedReading?.kind === 'door' || selectedReading?.kind === 'switch') && (
         <DoorSheet
           reading={selectedReading}
           range={range}
           end={end}
           rangeLabel={rangeLabel}
-          onClose={() => setSelected(null)}
+          rangeBar={rangeBar}
+          onClose={closeSheet}
         />
       )}
 
-      {selectedLight && lightsHistory && (
+      {selectedLight && (
         <LightSheet
           room={selectedLight}
+          recorded={lightsHistory}
           range={range}
           end={end}
           rangeLabel={rangeLabel}
-          onClose={() => setSelected(null)}
+          rangeBar={rangeBar}
+          onClose={closeSheet}
         />
       )}
 
@@ -678,9 +598,11 @@ export default function App() {
           range={range}
           rangeLabel={rangeLabel}
           daily={daily}
-          onClose={() => setSelected(null)}
+          rangeBar={rangeBar}
+          onClose={closeSheet}
         />
       )}
+      </Suspense>
     </div>
   );
 }
