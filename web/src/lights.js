@@ -1,3 +1,28 @@
+/** What a Hue room's lights add up to, in a few words. */
+export function lightsSummary(room) {
+  const { total, onCount, unreachable, brightness } = room;
+  if (total === 0) return { value: 'No lights', spoken: 'no lights', state: 'off' };
+  if (unreachable === total) return { value: 'Unreachable', spoken: 'unreachable', state: 'unknown' };
+  if (onCount === 0) return { value: 'Off', spoken: 'all off', state: 'off' };
+  const level = brightness != null ? ` · ${brightness}%` : '';
+  const spokenLevel = brightness != null ? ` at ${brightness} percent` : '';
+  if (onCount === total) {
+    return { value: `On${level}`, spoken: `all on${spokenLevel}`, state: 'on' };
+  }
+  return {
+    value: `${onCount}/${total} on${level}`,
+    spoken: `${onCount} of ${total} on${spokenLevel}`,
+    state: 'on',
+  };
+}
+
+/** One light's own state, for the list in its room's sheet. */
+export function lightState(l) {
+  if (!l.reachable) return { text: 'Unreachable', cls: 'is-unknown' };
+  if (!l.on) return { text: 'Off', cls: 'is-off' };
+  return { text: l.brightness != null ? `${l.brightness}%` : 'On', cls: 'is-on' };
+}
+
 /**
  * Totals for one room's recorded light history. `share` is the fraction of
  * each bucket the room had a light on (null where nothing was recorded),

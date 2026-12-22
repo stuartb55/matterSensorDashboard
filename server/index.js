@@ -265,10 +265,22 @@ app.get('/api/daily', async (_req, reply) => {
 
 // Static frontend. Absent in server-only development, where Vite serves it.
 if (fs.existsSync(DIST)) {
-  await app.register(fastifyStatic, { root: DIST });
+  await app.register(fastifyStatic, {
+    root: DIST,
+    // Vite puts a content hash in every name under assets/, so those files
+    // never change and the browser need not ask about them again. Everything
+    // else is revalidated, which is how a new build is picked up.
+    cacheControl: false,
+    setHeaders: (reply, file) => {
+      const hashed = file.startsWith(path.join(DIST, 'assets') + path.sep);
+      reply.header('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+    },
+  });
   // SPA fallback: unknown non-API paths return the app shell.
   app.setNotFoundHandler((req, reply) => {
-    if (req.url.startsWith('/api/')) {
+    // A page left open across a deploy can ask for a chunk that is gone. It
+    // must see a 404, not the app shell passed off as JavaScript.
+    if (req.url.startsWith('/api/') || req.url.startsWith('/assets/')) {
       return reply.code(404).send({ error: 'not_found' });
     }
     return reply.sendFile('index.html');
@@ -283,6 +295,11 @@ try {
   app.log.error(err);
   process.exit(1);
 }
+
+// Read the current values once now, so whatever a cold start has to look up
+// (a door untouched for weeks, the power meter's columns) is not left for the
+// first person to open the page.
+cachedLatest().catch((err) => app.log.warn({ err: err.message }, 'first read failed'));
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {

@@ -13,75 +13,74 @@ import {
   DAMP_RH,
 } from '../format.js';
 
+/** A problem worth a word on the tile, worst first, or null. */
+function noteFor({ kind, humidity, battery, batteryKind, stale, ageSec }) {
+  if (stale) return { dot: 'bad', text: fmtAge(ageSec) };
+  if (batteryLow(battery, batteryKind)) {
+    return { dot: 'warn', text: fmtBattery(battery, batteryKind), title: 'Battery low' };
+  }
+  if (kind === 'room' && humidity != null && humidity >= DAMP_RH) {
+    return { dot: 'warn', text: 'Damp', title: `Humidity at or above ${DAMP_RH}%` };
+  }
+  return null;
+}
+
 /**
- * Stat tile for one sensor: label, current value, humidity (and CO2 where the
- * sensor has one), trend and a sparkline over the selected range.
+ * Compact tile for one sensor: temperature, humidity (and CO2 where the sensor
+ * has one), how far it has moved and a sparkline over the selected range. Two
+ * fit side by side on a phone, so every room is on the first screen.
  */
 export default function SensorCard({ reading, history, bucketSec, rangeLabel, onOpen }) {
-  const { id, label, tempC, humidity, co2, hasCo2, battery, batteryKind, stale, ageSec } = reading;
-  // Trend uses the raw series — never the bridged copy.
+  const { id, label, tempC, humidity, co2, hasCo2, stale } = reading;
+  // Trend uses the raw series, never the bridged copy.
   const delta = history ? trend(history.temp) : null;
-  const lowBattery = batteryLow(battery, batteryKind);
-  const damp = reading.kind === 'room' && humidity != null && humidity >= DAMP_RH;
+  const note = noteFor(reading);
 
   const sparkValues = useMemo(
     () => (history ? bridgeGaps(history.temp, bucketSec, history.bridgeSec) : null),
     [history, bucketSec],
   );
 
-  let arrow = '';
-  let deltaText = null;
-  if (delta != null && Math.abs(delta) >= 0.1) {
-    arrow = delta > 0 ? '↑' : '↓';
-    deltaText = `${arrow} ${Math.abs(delta).toFixed(1)}° over ${rangeLabel}`;
-  } else if (delta != null) {
-    deltaText = `steady over ${rangeLabel}`;
-  }
+  const moved = delta != null && Math.abs(delta) >= 0.1;
+  const change = moved ? `${delta > 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)}°` : null;
+  const spokenChange = moved
+    ? `, ${delta > 0 ? 'up' : 'down'} ${Math.abs(delta).toFixed(1)} degrees over ${rangeLabel}`
+    : '';
 
   return (
     <button
       type="button"
-      className={`card${stale ? ' is-stale' : ''}`}
+      className={`card tile${stale ? ' is-stale' : ''}`}
       onClick={() => onOpen(id)}
       aria-label={`${label}, ${fmtTemp(tempC)} degrees, ${fmtHum(humidity)} percent humidity${
-        damp ? ', damp' : ''
-      }${
         hasCo2 ? `, ${fmtCo2(co2)} parts per million CO2` : ''
-      }. Open detail.`}
+      }${spokenChange}${note ? `, ${note.title ?? 'last seen'} ${note.text}` : ''}. Open detail.`}
     >
       <div className="card-top">
         <p className="card-label">{label}</p>
-        {stale ? (
-          <span className="card-note">
-            <span className="dot bad" aria-hidden="true" />
-            {fmtAge(ageSec)}
+        {/* Status never rides on colour alone: a dot plus words. */}
+        {note ? (
+          <span className="card-note" title={note.title}>
+            <span className={`dot ${note.dot}`} aria-hidden="true" />
+            {note.text}
           </span>
-        ) : lowBattery ? (
-          // Status never rides on colour alone — icon plus label.
-          <span className="card-note" title="Battery low">
-            <span className="dot warn" aria-hidden="true" />
-            {fmtBattery(battery, batteryKind)}
-          </span>
-        ) : damp ? (
-          <span className="card-note" title={`Humidity at or above ${DAMP_RH}%`}>
-            <span className="dot warn" aria-hidden="true" />
-            Damp
-          </span>
-        ) : null}
+        ) : (
+          change && <span className="delta">{change}</span>
+        )}
       </div>
 
-      <div className="card-value">
-        <span className="card-temp">{fmtTemp(tempC)}</span>
-        <span className="card-unit">°C</span>
+      <div className="tile-values">
+        <span className="tile-main">{fmtTemp(tempC)}°</span>
+        <span className={`tile-side${hasCo2 ? ' is-pair' : ''}`}>
+          {fmtHum(humidity)}%
+          {hasCo2 && <span>{fmtCo2(co2)} ppm</span>}
+        </span>
       </div>
 
-      <div className="card-sub">
-        <span>{fmtHum(humidity)}% humidity</span>
-        {hasCo2 && <span>{fmtCo2(co2)} ppm CO₂</span>}
-        {deltaText && <span className="delta">{deltaText}</span>}
+      {/* Holds its height before history arrives, so nothing jumps. */}
+      <div className="tile-spark">
+        {sparkValues && <Sparkline values={sparkValues} color={seriesVar(id)} height={22} />}
       </div>
-
-      {sparkValues && <Sparkline values={sparkValues} color={seriesVar(id)} />}
     </button>
   );
 }

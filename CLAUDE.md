@@ -120,7 +120,7 @@ records one row per room per minute (`hue_rooms` in `HUE_HISTORY_DB`) with its
 own token, `HUE_HISTORY_TOKEN`, and reads it back bucketed onto the shared axis
 for `/api/lights/history` and `LightSheet.jsx`. This recorder is the only
 thing in the dashboard that writes to InfluxDB; without the token it doesn't
-run and light cards have no History button. There is no light control. Floor plan
+run and light sheets list only what is on now. There is no light control. Floor plan
 markers accept `lights:` ids by pattern, since they are not in the registry. A
 bridge failure dims the Lights section but never sets the sensor error banner.
 
@@ -142,6 +142,13 @@ or serial; error messages never include request URLs for the same reason.
 the indoor-outdoor gap (rooms from `/api/daily`, outside from Open-Meteo), so
 `GasPanel.jsx` can show whether a change to the heating worked.
 
+**The page opens on current values only.** `NowView.jsx` shows every value on
+one phone screen; Plan, Trends, Energy and all the sheets are lazy chunks,
+fetched in idle time once readings are up. Keep uPlot out of the entry chunk,
+and don't fetch `/api/gas` or `/api/daily` on open: `/api/daily` is a month of
+Ruuvi rows and starves the queries the first screen is waiting for.
+`RangeBar.jsx` appears in Trends and in each sheet, sharing one range.
+
 **Frontend state lives in `App.jsx`.** It owns the selected range and both
 polling loops (latest every 30s, history every 120s), pauses them on
 `visibilitychange`, and passes slices down. Components are presentational.
@@ -162,6 +169,11 @@ the live database.
   or DataFusion lowercases them and the query fails.
 - **InfluxDB returns naive UTC timestamps.** Always go through `parseInfluxTime`;
   bare `Date.parse` reads them as local time.
+- **Never read a door or switch state without a time limit first.** They write
+  only on change, so the newest row can be months old, but an unlimited read
+  scans the whole Matter table: about 2 s, on every page open. `latestStates()`
+  reads a week, goes further back only for devices missing from it, and
+  remembers what it found; `statesBefore()` does the same for a past instant.
 - **Staleness thresholds are per-source, not global** — Ruuvi 120s, Matter 2700s
   (measured Matter gaps reach 29 min in normal operation).
 - **Matter history is much shorter than Ruuvi's**, so on 7d/30d those series
@@ -211,5 +223,10 @@ the live database.
   system-level token this one doesn't have. Its probe timeout (4s) is
   deliberately under the container healthcheck timeout (5s).
 - The service worker caches the app shell only; `/api/*` and `/health` are always
-  network-first so stale temperatures are never displayed as current.
+  network-only so stale temperatures are never displayed as current. Opening the
+  page waits at most `SHELL_WAIT_MS` for the network before using the cached
+  shell, because a phone waking its VPN can take seconds.
+- Files under `assets/` have a content hash and are served as immutable;
+  everything else is revalidated. A missing one is a 404, never the app shell,
+  and the page reloads itself when a chunk has gone (`main.jsx`).
 - No authentication of its own — Tailscale plus Caddy is the boundary.

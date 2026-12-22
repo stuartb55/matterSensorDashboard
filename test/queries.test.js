@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { answer, influxTime, sent } from './influx-mock.js';
 
-const { parseInfluxTime, fetchHistory, fetchLatest, publicRanges, RANGES, timeChunks, timeWindow, CHUNK_SEC } = await import(
+const { parseInfluxTime, forgetStates, fetchHistory, fetchLatest, publicRanges, RANGES, timeChunks, timeWindow, CHUNK_SEC } = await import(
   '../server/queries.js'
 );
 
@@ -273,7 +273,7 @@ test('switch rows become on/off changes, and the latest state is never stale', a
 
   answer(({ sql }) => {
     if (!/switch_on/.test(sql)) return [];
-    if (/DISTINCT ON/.test(sql)) return [{ key: 'Garage light', is_on: 0, time: at(-600), state_time: at(-600) }];
+    if (/DISTINCT ON/.test(sql)) return [{ key: 'Garage light', is_on: 0, time: at(-600) }];
     return rows.map((r) => ({ ...r, key: 'Garage light' }));
   });
   const out = await fetchSwitchEvents('24h');
@@ -290,4 +290,71 @@ test('switch rows become on/off changes, and the latest state is never stale', a
 
   const h = await fetchHistory('1h');
   assert.ok(!h.series.some((s) => s.id === 'garage_light'), 'switches stay out of the history contract');
+});
+
+const stateReads = (col) => sent.filter(({ sql }) => new RegExp(`${col} AS`).test(sql) && /DISTINCT ON/.test(sql));
+const isUnbounded = ({ sql }) => !/time >/.test(sql);
+
+test('current states read a week, and further back only for devices not seen there', async () => {
+  forgetStates();
+  const now = Date.now();
+  const row = (key, closed, daysAgo) => ({ key, closed, time: influxTime(now - daysAgo * 86400_000) });
+  let recentGarage = row('Garage', 1, 1);
+  answer(({ sql }) => {
+    if (!/contact_closed/.test(sql)) return [];
+    if (isUnbounded({ sql })) return /'BackDoor'/.test(sql) ? [row('BackDoor', 0, 60)] : [];
+    return [recentGarage, row('Garage door sensor', 1, 2)].filter(Boolean);
+  });
+  const door = (latest, id) => latest.find((r) => r.id === id);
+
+  const first = await fetchLatest();
+  assert.equal(door(first, 'garage').closed, true);
+  assert.equal(door(first, 'back_door').closed, false, 'an old state is still found');
+  const deep = stateReads('contact_closed').filter(isUnbounded);
+  assert.equal(deep.length, 1);
+  assert.ok(!/'Garage'/.test(deep[0].sql), 'only the missing door is looked up in the whole table');
+
+  // The whole table is not read again, and a door that drops out of the week
+  // keeps the state it was last seen in.
+  sent.length = 0;
+  recentGarage = null;
+  const second = await fetchLatest();
+  assert.equal(stateReads('contact_closed').filter(isUnbounded).length, 0);
+  assert.equal(door(second, 'garage').closed, true);
+  assert.equal(door(second, 'back_door').closed, false);
+});
+
+test('a device with no state at all is not looked for on every read', async () => {
+  forgetStates();
+  answer(() => []);
+  await fetchLatest();
+  assert.equal(stateReads('contact_closed').filter(isUnbounded).length, 1);
+  sent.length = 0;
+  const latest = await fetchLatest();
+  assert.equal(stateReads('contact_closed').filter(isUnbounded).length, 0);
+  assert.equal(latest.find((r) => r.id === 'garage').closed, null);
+});
+
+test('the state before a window is read a week back first', async () => {
+  const { fetchDoorEvents } = await import('../server/queries.js');
+  const end = Math.floor(Date.UTC(2026, 10, 10) / 1000);
+  answer(({ sql }) => {
+    if (!/DISTINCT ON/.test(sql)) return [];
+    return isUnbounded({ sql })
+      ? [{ key: 'BackDoor', closed: 0, time: influxTime(Date.UTC(2026, 8, 1)) }]
+      : [
+          { key: 'Garage', closed: 1, time: influxTime(Date.UTC(2026, 10, 7)) },
+          { key: 'Garage door sensor', closed: 1, time: influxTime(Date.UTC(2026, 10, 7)) },
+        ];
+  });
+  const out = await fetchDoorEvents('24h', end);
+  assert.deepEqual(out.doors.map((d) => [d.id, d.initial]).sort(), [
+    ['back_door', false],
+    ['garage', true],
+    ['garage_door', true],
+  ]);
+  const [recent, older] = stateReads('contact_closed');
+  assert.ok(recent.sql.includes("time > '2026-11-02T00:00:00.000Z' AND time <= '2026-11-09T00:00:00.000Z'"));
+  assert.ok(older.sql.includes("time <= '2026-11-09T00:00:00.000Z'"));
+  assert.ok(!older.sql.includes("'Garage'"));
 });

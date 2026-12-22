@@ -2,7 +2,9 @@
 // that shows cached temperatures without saying so would be worse than one that
 // shows an error.
 
-const CACHE = 'climate-shell-v1';
+const CACHE = 'climate-shell-v2';
+// How long a navigation waits for the network before the cached shell is used.
+const SHELL_WAIT_MS = 1500;
 const SHELL = ['/', '/index.html', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -30,10 +32,24 @@ self.addEventListener('fetch', (event) => {
   // Never serve stale sensor data: the app handles the failure itself.
   if (url.pathname.startsWith('/api/') || url.pathname === '/health') return;
 
-  // Navigations: network first so a new build is picked up, shell as fallback.
+  // Navigations: network first so a new build is picked up, with the last
+  // shell as fallback. A phone waking its VPN can take many seconds to answer,
+  // so the fallback also covers a network that is merely slow.
   if (request.mode === 'navigate') {
+    const fresh = fetch(request).then(async (res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        await caches.open(CACHE).then((cache) => cache.put('/index.html', copy)).catch(() => {});
+      }
+      return res;
+    });
+    event.waitUntil(fresh.catch(() => {}));
+    const slow = new Promise((resolve) => setTimeout(resolve, SHELL_WAIT_MS));
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html').then((r) => r || Response.error())),
+      Promise.race([fresh, slow])
+        .catch(() => undefined)
+        .then((res) => res || caches.match('/index.html'))
+        .then((res) => res || fresh),
     );
     return;
   }

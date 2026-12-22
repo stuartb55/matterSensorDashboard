@@ -166,7 +166,7 @@ button {
 .app {
   max-width: 1100px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 16px
+  padding: max(12px, env(safe-area-inset-top)) 12px
     calc(32px + env(safe-area-inset-bottom));
 }
 
@@ -175,7 +175,7 @@ button {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 2px 18px;
+  padding: 2px 2px 6px;
 }
 
 .masthead h1 {
@@ -242,7 +242,7 @@ button {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin: 26px 2px 10px;
+  margin: 12px 2px 6px;
 }
 .section-head h2 {
   font-size: 0.76rem;
@@ -260,15 +260,6 @@ button {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
-/* Door states are most useful together, so keep the two contact cards on one
-   row even on a phone. */
-.door-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-/* Switched lights sit above the Hue rooms in the Lights section. */
-.grid + .grid {
-  margin-top: 10px;
-}
 @media (min-width: 600px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -277,9 +268,6 @@ button {
 @media (min-width: 900px) {
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .door-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -306,43 +294,12 @@ button {
   opacity: 0.62;
 }
 
-.door-card {
-  min-width: 0;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  box-shadow: var(--shadow);
-  min-height: 44px;
-}
-.door-state {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 8px;
-  font-size: 2.1rem;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-}
 .door-indicator {
   width: 12px;
   height: 12px;
   border-radius: 50%;
   background: var(--text-muted);
 }
-.door-state.is-closed .door-indicator {
-  background: var(--status-good);
-}
-.door-state.is-open .door-indicator {
-  background: var(--status-serious);
-}
-.door-sub {
-  margin: 4px 0 0;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-
 .card-top {
   display: flex;
   align-items: baseline;
@@ -366,35 +323,6 @@ button {
   white-space: nowrap;
 }
 
-.card-value {
-  display: flex;
-  align-items: baseline;
-  gap: 3px;
-  margin-top: 6px;
-}
-.card-temp {
-  /* Proportional figures: tabular would make a big number look loose. */
-  font-size: 2.1rem;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
-}
-.card-unit {
-  font-size: 1rem;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.card-sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 2px;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-
 .delta {
   display: inline-flex;
   align-items: center;
@@ -404,8 +332,181 @@ button {
 }
 
 .card-spark {
-  margin-top: 8px;
-  height: 34px;
+  display: block;
+}
+
+/* Two tiles across on a phone, so every room fits one screen. */
+.tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tile {
+  padding: 9px 12px 7px;
+}
+.tile .card-label,
+.state-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile .card-label {
+  font-size: 0.84rem;
+}
+.tile .delta {
+  flex: none;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+.tile-values {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+}
+.tile-main {
+  font-size: 1.65rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.tile-unit {
+  margin-left: 3px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+.tile-side {
+  display: inline-flex;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tile-side.is-pair {
+  gap: 6px;
+  font-size: 0.76rem;
+}
+.tile-spark {
+  height: 22px;
+  margin-top: 2px;
+}
+
+/* Doors and lights: a name, a state and one short fact, three across. */
+.state-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.state-tile {
+  padding: 8px 10px;
+}
+.state-name {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.state-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.state-line .door-indicator,
+.state-line .light-indicator {
+  width: 9px;
+  height: 9px;
+  flex: none;
+}
+.state-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.state-side {
+  margin-left: auto;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 600px) {
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+  .state-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------- navigation */
+
+.nav {
+  display: flex;
+  gap: 4px;
+}
+.nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.nav-btn[aria-current] {
+  color: var(--text-primary);
+}
+.nav-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+@media (max-width: 699px) {
+  .nav {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 30;
+    padding: 0 8px env(safe-area-inset-bottom);
+    background: var(--surface-1);
+    border-top: 1px solid var(--border);
+  }
+  .nav-btn {
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    height: 54px;
+    font-size: 0.7rem;
+  }
+  .app:has(.nav) {
+    padding-bottom: calc(66px + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 700px) {
+  .nav {
+    margin: 0 0 6px;
+    border-bottom: 1px solid var(--gridline);
+  }
+  .nav-btn {
+    gap: 7px;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 0.9rem;
+    border-bottom: 2px solid transparent;
+  }
+  .nav-btn[aria-current] {
+    border-bottom-color: currentColor;
+  }
+  .nav-btn svg {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 /* ---------------------------------------------------------------- charts */
@@ -642,6 +743,10 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.head-link {
+  margin: -14px 0;
+}
+
 .link-btn {
   font-size: 0.78rem;
   color: var(--text-secondary);
@@ -779,7 +884,6 @@ tbody tr:last-child td {
   border-color: transparent;
 }
 
-/* On a narrow screen the plan keeps a minimum size and scrolls sideways. */
 .floorplan-scroll {
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -904,9 +1008,13 @@ button.marker:active {
 
 @media (max-width: 520px) {
   .marker {
-    padding: 3px 6px 4px;
-    min-height: 32px;
+    gap: 0;
+    padding: 2px 5px;
+    min-height: 28px;
     border-radius: 7px;
+  }
+  .marker-extra {
+    display: none;
   }
   .marker.is-draggable {
     padding-right: 22px;
@@ -957,9 +1065,8 @@ button.marker:active {
 
 .light-list {
   list-style: none;
-  margin: 10px 0 0;
-  padding: 8px 0 0;
-  border-top: 1px solid var(--gridline);
+  margin: 0 2px 16px;
+  padding: 0;
   display: grid;
   gap: 5px;
   font-size: 0.82rem;
@@ -1005,14 +1112,6 @@ button.marker:active {
 
 .muted {
   color: var(--text-muted);
-}
-button.door-card {
-  display: block;
-  width: 100%;
-  text-align: left;
-}
-button.door-card:active {
-  background: var(--ghost);
 }
 .door-indicator.is-closed {
   background: var(--status-good);
@@ -1266,8 +1365,11 @@ button.door-card:active {
 
 /* ----------------------------------------------------------- wall display */
 
+.wall-plan {
+  margin-top: 12px;
+}
 .app-foot {
-  margin-top: 28px;
+  margin-top: 8px;
   text-align: center;
 }
 .wall-clock {
@@ -1298,13 +1400,8 @@ button.door-card:active {
   font-size: 0.9rem;
 }
 @media (min-width: 900px) {
-  .is-wall .grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .is-wall .tiles {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
-/* Opens a Hue room's recorded history; sits under the light list. */
-.light-card .card-more {
-  display: block;
-  margin: 4px 0 -10px auto;
-}

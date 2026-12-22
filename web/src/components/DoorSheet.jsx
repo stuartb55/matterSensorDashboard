@@ -88,7 +88,7 @@ function Timeline({ spells, startMs, endMs, unknownUntil, range, activeClass }) 
 }
 
 /** When each door opened and closed, or each light went on and off, over the selected range. */
-export default function DoorSheet({ reading, range, end = null, rangeLabel, onClose }) {
+export default function DoorSheet({ reading, range, end = null, rangeLabel, rangeBar, onClose }) {
   const words = KINDS[reading.kind] ?? KINDS.door;
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -142,6 +142,7 @@ export default function DoorSheet({ reading, range, end = null, rangeLabel, onCl
         </div>
         <CloseButton onClose={onClose} />
       </div>
+      {rangeBar}
 
       {error ? (
         <div className="notice error" role="status">

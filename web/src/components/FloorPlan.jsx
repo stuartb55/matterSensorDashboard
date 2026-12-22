@@ -1,16 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { seriesVar } from '../palette.js';
-import { fmtAge, fmtHum, fmtPower, fmtTemp } from '../format.js';
+import { fmtAge, fmtCo2, fmtHum, fmtPower, fmtTemp } from '../format.js';
 import PlanDrawing, { roomPoints } from './PlanDrawing.jsx';
 import { binLabels, binOf, MEASURES, rampStep, roomValues } from '../heat.js';
-import { lightsSummary } from './LightCard.jsx';
+import { lightsSummary } from '../lights.js';
 
 const DRAFT_KEY = 'floorplan-draft';
 const SHADE_KEY = 'floorplan-shade';
 
-// The widest floor never draws narrower than this, so sensor cards have room
-// on a phone; the plan scrolls sideways instead of squashing them together.
-const PLAN_MIN_PX = 640;
 const PLAN_MAX_PX = 900;
 
 // Unsaved edits survive a reload. Browser storage can be missing or throw
@@ -77,8 +74,12 @@ function HeatLegend({ measure }) {
 
 const markersOf = (floors) => Object.fromEntries(floors.map((f) => [f.id, { ...f.markers }]));
 
-/** What a marker shows: a short value line plus a full sentence for screen readers. */
-function describe(r) {
+/**
+ * What a marker shows: a short value line plus a full sentence for screen
+ * readers. A room's `extra` is dropped on a phone, where the whole floor is
+ * fitted to the screen, so the measure being shaded always leads.
+ */
+function describe(r, measure) {
   if (!r) return { value: '—', spoken: 'no data' };
   if (r.kind === 'door') {
     const state = r.closed == null ? 'Unknown' : r.closed ? 'Closed' : 'Open';
@@ -97,9 +98,16 @@ function describe(r) {
     return { value: `${p.value} ${p.unit}`, spoken: `${p.value} ${p.unit}` };
   }
   const temp = `${fmtTemp(r.tempC)}°`;
-  const hum = r.kind === 'room' && r.humidity != null ? ` · ${fmtHum(r.humidity)}%` : '';
+  const hum = r.kind === 'room' && r.humidity != null ? `${fmtHum(r.humidity)}%` : null;
+  const [value, extra] =
+    measure === 'co2' && r.co2 != null
+      ? [`${fmtCo2(r.co2)} ppm`, temp]
+      : measure === 'hum' && hum
+        ? [hum, temp]
+        : [temp, hum];
   return {
-    value: temp + hum,
+    value,
+    extra,
     spoken: `${fmtTemp(r.tempC)} degrees${hum ? `, ${fmtHum(r.humidity)} percent humidity` : ''}`,
   };
 }
@@ -133,7 +141,6 @@ export default function FloorPlan({ plan, readings, onOpen, readOnly = false }) 
   const share = floor.width / widest;
   const sizing = {
     width: `${share * 100}%`,
-    minWidth: `${Math.round(PLAN_MIN_PX * share)}px`,
     maxWidth: `${Math.round(PLAN_MAX_PX * share)}px`,
   };
   const byId = useMemo(() => new Map((readings ?? []).map((r) => [r.id, r])), [readings]);
@@ -345,7 +352,7 @@ export default function FloorPlan({ plan, readings, onOpen, readOnly = false }) 
           {Object.entries(here).map(([id, pos]) => {
             const r = byId.get(id);
             if (!r) return null;
-            const { value, spoken } = describe(r);
+            const { value, extra, spoken } = describe(r, measure);
             const doorClass =
               r.kind === 'door'
                 ? r.closed == null
@@ -389,7 +396,16 @@ export default function FloorPlan({ plan, readings, onOpen, readOnly = false }) 
                   />
                   {r.label}
                 </span>
-                <span className="marker-value">{r.stale && r.ageSec != null ? fmtAge(r.ageSec) : value}</span>
+                <span className="marker-value">
+                  {r.stale && r.ageSec != null ? (
+                    fmtAge(r.ageSec)
+                  ) : (
+                    <>
+                      {value}
+                      {extra && <span className="marker-extra"> · {extra}</span>}
+                    </>
+                  )}
+                </span>
               </>
             );
             const className = `marker${r.stale ? ' is-stale' : ''}${doorClass}`;
@@ -416,14 +432,6 @@ export default function FloorPlan({ plan, readings, onOpen, readOnly = false }) 
                   >
                     ×
                   </button>
-                </div>
-              );
-            }
-            // Lights open their history only where the server records it.
-            if (r.kind === 'lights' && !r.history) {
-              return (
-                <div key={id} className={className} style={style} aria-label={`${r.label}: ${spoken}${status}`}>
-                  {body}
                 </div>
               );
             }

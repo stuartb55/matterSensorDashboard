@@ -349,6 +349,39 @@ const EVENT_KINDS = {
 const isEventDriven = (sensor) => Boolean(EVENT_KINDS[sensor.kind]);
 const truthy = (v) => v !== 0 && v !== false;
 
+// How far back a state is looked for before falling back to the whole table.
+// Reading without a limit scans every Matter row ever written, about 2 s per
+// query (measured 2026-12-22 on 1.9 million rows) against 9 ms for a week.
+const STATE_LOOKBACK_SEC = 7 * 86400;
+
+/** The newest row holding a state, per device, among rows matching `window`. */
+function lastStateSql(kind, sensors, window = null) {
+  const src = SOURCES.matter;
+  const { col, alias } = EVENT_KINDS[kind];
+  return `
+    SELECT DISTINCT ON (${src.tag})
+      ${src.tag} AS key, ${src[col]} AS ${alias}, time
+    FROM ${src.table}
+    WHERE ${window ? `${window} AND ` : ''}${src.tag} IN (${sqlList(sensors.map((s) => s.key))})
+      AND ${src[col]} IS NOT NULL
+    ORDER BY ${src.tag}, time DESC`;
+}
+
+const missingFrom = (sensors, rows) => {
+  const found = new Set(rows.map((r) => r.key));
+  return sensors.filter((s) => !found.has(s.key));
+};
+
+// Last state seen per device. One that leaves the lookback window without a
+// newer row has not changed since, so the remembered row is still current and
+// the whole table is read at most once per device. A device that has never
+// written a state is remembered as null, and asked about again after a while.
+const UNKNOWN_STATE_TTL_MS = 60 * 60_000;
+const lastStates = new Map();
+
+/** Forget remembered states, so each test starts as a fresh process would. */
+export const forgetStates = () => lastStates.clear();
+
 /**
  * A contact sensor or relay writes only when its state changes, so its current
  * state may be much older than the normal latest-reading lookback. Fetch that
@@ -357,16 +390,39 @@ const truthy = (v) => v !== 0 && v !== false;
 async function latestStates(kind) {
   const sensors = SENSORS.filter((s) => s.kind === kind);
   if (!sensors.length) return [];
-  const src = SOURCES.matter;
-  const { col, alias } = EVENT_KINDS[kind];
-  const sql = `
-    SELECT DISTINCT ON (${src.tag})
-      ${src.tag} AS key, ${src[col]} AS ${alias}, time AS state_time
-    FROM ${src.table}
-    WHERE ${src.tag} IN (${sqlList(sensors.map((s) => s.key))})
-      AND ${src[col]} IS NOT NULL
-    ORDER BY ${src.tag}, time DESC`;
-  return query(src.db, sql);
+  const { db } = SOURCES.matter;
+  const remember = (rows) => {
+    for (const row of rows) lastStates.set(row.key, { row, at: Date.now() });
+  };
+  const recent = `time > now() - INTERVAL '${STATE_LOOKBACK_SEC / 86400} days'`;
+  const rows = await query(db, lastStateSql(kind, sensors, recent));
+  remember(rows);
+
+  const unknown = missingFrom(sensors, rows).filter((s) => {
+    const known = lastStates.get(s.key);
+    return !known || (!known.row && Date.now() - known.at >= UNKNOWN_STATE_TTL_MS);
+  });
+  if (unknown.length) {
+    const older = await query(db, lastStateSql(kind, unknown));
+    remember(older);
+    for (const s of missingFrom(unknown, older)) lastStates.set(s.key, { row: null, at: Date.now() });
+  }
+  return sensors.map((s) => lastStates.get(s.key)?.row).filter(Boolean);
+}
+
+/**
+ * Each device's state in force at an instant: the last row at or before it,
+ * however long ago. Looks through the week before first, and only reads
+ * further back for devices with nothing there.
+ */
+async function statesBefore(kind, sensors, atSec, options) {
+  const { db } = SOURCES.matter;
+  const until = `time <= '${isoSec(atSec)}'`;
+  const recent = `time > '${isoSec(atSec - STATE_LOOKBACK_SEC)}' AND ${until}`;
+  const rows = await query(db, lastStateSql(kind, sensors, recent), options);
+  const older = missingFrom(sensors, rows);
+  if (!older.length) return rows;
+  return [...rows, ...(await query(db, lastStateSql(kind, older, until), options))];
 }
 
 /**
@@ -426,10 +482,11 @@ export const doorTransitions = (initial, rows) => stateTransitions(initial, rows
 async function fetchStateEvents(kind, range, endSec) {
   if (!RANGES[range]) throw new Error(`unknown range: ${range}`);
   const { spanSec, timeoutMs } = RANGES[range];
-  const win = timeWindow(range, endSec);
   const sensors = SENSORS.filter((s) => s.kind === kind);
   const end = endSec ?? Math.floor(Date.now() / 1000);
   const start = end - spanSec;
+  // Cut at the same instant as the state before it, so no change falls between.
+  const window = endSec == null ? `time > '${isoSec(start)}'` : timeWindow(range, endSec).clause;
   if (!sensors.length) return { range, start, end, items: [] };
 
   const src = SOURCES.matter;
@@ -441,26 +498,13 @@ async function fetchStateEvents(kind, range, endSec) {
       `
       SELECT ${src.tag} AS key, ${src[col]} AS ${alias}, time
       FROM ${src.table}
-      WHERE ${win.clause}
+      WHERE ${window}
         AND ${src.tag} IN (${keys})
         AND ${src[col]} IS NOT NULL
       ORDER BY ${src.tag}, time`,
       { timeoutMs },
     ),
-    // The state in force at the start of the window: the last change before
-    // it, however long ago, as latestStates does for the current state.
-    query(
-      src.db,
-      `
-      SELECT DISTINCT ON (${src.tag})
-        ${src.tag} AS key, ${src[col]} AS ${alias}, time
-      FROM ${src.table}
-      WHERE time <= ${win.after}
-        AND ${src.tag} IN (${keys})
-        AND ${src[col]} IS NOT NULL
-      ORDER BY ${src.tag}, time DESC`,
-      { timeoutMs },
-    ),
+    statesBefore(kind, sensors, start, { timeoutMs }),
   ]);
 
   const byKey = (list) => {
@@ -565,7 +609,7 @@ export async function fetchLatest() {
     const stale = !eventDriven && (
       ageSec == null || ageSec > (sensor.staleAfterSec ?? SOURCES[sensor.source].staleAfterSec)
     );
-    const stateTs = state ? parseInfluxTime(state.state_time) : null;
+    const stateTs = state ? parseInfluxTime(state.time) : null;
     return {
       id: sensor.id,
       label: sensor.label,
