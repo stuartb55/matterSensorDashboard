@@ -56,7 +56,7 @@ at startup if neither is set.
 ## Architecture
 
 **The sensor registry is the spine.** `server/sensors.js` holds `SOURCES` (the
-two upstream schemas) and `SENSORS` (seventeen devices). Everything else — SQL
+two upstream schemas) and `SENSORS` (eighteen devices). Everything else — SQL
 generation, response shaping, staleness, battery units, the public `/api/sensors`
 payload — derives from it. Adding a sensor from an existing source is a one-line
 change there and nothing else. On the host, `config/sensors.json`
@@ -221,8 +221,8 @@ the live database.
 - Colour follows the entity. `palette.js` maps each sensor id to a fixed
   categorical slot (`--series-1`…`--series-8` in `theme.css`, validated for
   colour-blind separation in both themes), so filtering never repaints the
-  survivors. Eight hues, no generated ones: the ninth room
-  (`bedroom_4`) shares the Bedroom slot and is dashed (`seriesDash()`). Status
+  survivors. Eight hues, no generated ones: `bedroom_4` shares the Bedroom slot
+  and `ensuite` the Bathroom slot, both dashed (`seriesDash()`). Status
   colours are reserved for state and never used for a series.
 - `bridgeGaps()` output is for **drawing only**. Statistics, tooltips and table
   views always read the raw series, so no interpolated value is ever shown as a
