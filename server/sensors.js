@@ -96,6 +96,9 @@ export const DEFAULT_SENSORS = [
   { id: 'bedroom_4', label: '4th Bedroom', kind: 'room', source: 'matter', key: '4th bedroom' },
   // IKEA TIMMERFLOTTE: node_id 17.
   { id: 'ensuite', label: 'Ensuite', kind: 'room', source: 'matter', key: 'Ensuite' },
+  // IKEA TIMMERFLOTTE: node_id 18. `unheated` keeps it out of the rooms'
+  // average, the room comparison and the gas figures; it keeps its own tile.
+  { id: 'loft', label: 'Loft', kind: 'room', source: 'matter', key: 'Loft', unheated: true },
   // IKEA TIMMERFLOTTE: node_id 16, outdoors. Not a room, so it stays out of
   // the tiles, the room comparison and the averages: it is the outside
   // temperature in the header, Trends and the gas figures, ahead of
@@ -193,6 +196,7 @@ export function validateSensors(list) {
     if (!SOURCES[source]) fail(`source must be one of ${Object.keys(SOURCES).join(', ')}`);
     if (typeof key !== 'string' || !key) fail('key (the tag value upstream) is required');
     if (raw.hasCo2 && source !== 'ruuvi') fail('hasCo2 only applies to ruuvi sensors');
+    if (raw.unheated && kind !== 'room') fail('unheated only applies to rooms');
     if (['door', 'switch', 'leak'].includes(kind) && source !== 'matter') fail(`${kind} sensors must use the matter source`);
     if (raw.slot != null && !(Number.isInteger(raw.slot) && raw.slot >= 1 && raw.slot <= 8)) {
       fail('slot must be a whole number from 1 to 8');
@@ -210,6 +214,7 @@ export function validateSensors(list) {
     const sensor = { id, label, kind, source, key };
     if (raw.noBattery) sensor.noBattery = true;
     if (raw.hasCo2) sensor.hasCo2 = true;
+    if (raw.unheated) sensor.unheated = true;
     if (raw.slot != null) sensor.slot = raw.slot;
     if (raw.staleAfterSec != null) sensor.staleAfterSec = raw.staleAfterSec;
     if (raw.since != null) sensor.since = raw.since;

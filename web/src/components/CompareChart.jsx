@@ -3,13 +3,15 @@ import TimeChart from './TimeChart.jsx';
 import TableView from './TableView.jsx';
 import { seriesColor, seriesDash } from '../palette.js';
 import { bridgeGaps } from '../format.js';
+import { heatedRooms } from '../rooms.js';
 
 /**
  * All rooms on one temperature scale.
  *
  * Eight rooms take the eight fixed categorical slots; each later one shares a hue
  * and is dashed, so no hue is ever generated. Hot Water is excluded — a tank sitting near 47°C on
- * a shared axis flattens every room curve into a straight line.
+ * a shared axis flattens every room curve into a straight line, and an unheated
+ * loft would do the same from below.
  *
  * Ten lines converge too much for direct end-labels, so identity comes from
  * the legend and the tooltip, with the table view as the non-visual equivalent.
@@ -19,15 +21,13 @@ export default function CompareChart({ t, series, bucketSec, range, rangeLabel }
 
   const rooms = useMemo(() => {
     const styles = getComputedStyle(document.documentElement);
-    return series
-      .filter((s) => s.kind === 'room')
-      .map((s) => ({
-        label: s.label,
-        color: seriesColor(s.id, styles),
-        dash: seriesDash(s.id),
-        values: bridgeGaps(s.temp, bucketSec, s.bridgeSec),
-        raw: s.temp,
-      }));
+    return heatedRooms(series).map((s) => ({
+      label: s.label,
+      color: seriesColor(s.id, styles),
+      dash: seriesDash(s.id),
+      values: bridgeGaps(s.temp, bucketSec, s.bridgeSec),
+      raw: s.temp,
+    }));
   }, [series, bucketSec]);
 
   if (!rooms.length) return null;

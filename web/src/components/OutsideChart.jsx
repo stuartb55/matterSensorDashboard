@@ -4,6 +4,7 @@ import TableView from './TableView.jsx';
 import { readTheme } from '../palette.js';
 import { bridgeGaps, meanSeries } from '../format.js';
 import { outdoorSensor, outsideSeries } from '../outside.js';
+import { heatedRooms } from '../rooms.js';
 
 /** Where the outside line came from, for the caption. */
 function sourceNote({ fromSensor, fromModel }) {
@@ -26,7 +27,7 @@ export default function OutsideChart({ t, series, bucketSec, weather, range, ran
   const lines = useMemo(() => {
     if (!t.length) return null;
     const theme = readTheme();
-    const rooms = series.filter((s) => s.kind === 'room');
+    const rooms = heatedRooms(series);
     const inside = meanSeries(rooms.map((s) => s.temp));
     const outside = outsideSeries(t, outdoorSensor(series), weather, bucketSec);
     if (!outside.fromSensor && !outside.fromModel) return null;

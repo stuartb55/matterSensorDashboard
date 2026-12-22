@@ -126,13 +126,16 @@ replaces the built-in list entirely:
 {
   "sensors": [
     { "id": "living_room", "label": "Living Room", "kind": "room", "source": "ruuvi", "key": "LivingRoom" },
-    { "id": "loft", "label": "Loft", "kind": "room", "source": "matter", "key": "Loft", "slot": 3 },
+    { "id": "loft", "label": "Loft", "kind": "room", "source": "matter", "key": "Loft", "unheated": true },
     { "id": "hot_water", "label": "Hot Water", "kind": "equipment", "source": "ruuvi", "key": "HotWater",
       "heating": { "minRiseC": 2, "hotC": 45 } }
   ]
 }
 ```
 
+- `unheated: true` on a `room`, for a loft or an outbuilding, keeps its tile and
+  history but leaves it out of the rooms' average, the room comparison and the
+  gas figures.
 - `kind` is `room`, `equipment`, `door`, `power`, `switch` or `leak`; `source` is
   `ruuvi` or `matter` (doors, switches and leak sensors must be `matter`); `key` is the
   sensor's tag value upstream (`name` for Ruuvi, `node` for Matter). A `switch`

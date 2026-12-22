@@ -56,7 +56,7 @@ at startup if neither is set.
 ## Architecture
 
 **The sensor registry is the spine.** `server/sensors.js` holds `SOURCES` (the
-two upstream schemas) and `SENSORS` (eighteen devices). Everything else — SQL
+two upstream schemas) and `SENSORS` (nineteen devices). Everything else — SQL
 generation, response shaping, staleness, battery units, the public `/api/sensors`
 payload — derives from it. Adding a sensor from an existing source is a one-line
 change there and nothing else. On the host, `config/sensors.json`
@@ -145,6 +145,12 @@ readings, or Open-Meteo where the sensor has been silent for longer than is
 normal for it, which covers all the time before it was fitted. The header says
 when the figure is Open-Meteo's. The two are never mixed within the sensor's
 normal silence, or the line would jump between them.
+
+**An `unheated` room is a room on its own only.** The loft has a tile, a damp
+warning, a dew point and a place on the plan, but `heatedRooms()`
+(`web/src/rooms.js`) keeps it out of everything that speaks for the house: the
+rooms' average, the room comparison, the warmest and coolest line and the gas
+per degree. Use it, not `kind === 'room'`, for any new figure of that sort.
 
 **`since` is when a sensor reached its place.** Readings before it are dropped
 from the latest values and from history, because a node keeps its tag when it
