@@ -169,6 +169,11 @@ the live database.
   or DataFusion lowercases them and the query fails.
 - **InfluxDB returns naive UTC timestamps.** Always go through `parseInfluxTime`;
   bare `Date.parse` reads them as local time.
+- **Never read a door or switch state without a time limit first.** They write
+  only on change, so the newest row can be months old, but an unlimited read
+  scans the whole Matter table: about 2 s, on every page open. `latestStates()`
+  reads a week, goes further back only for devices missing from it, and
+  remembers what it found; `statesBefore()` does the same for a past instant.
 - **Staleness thresholds are per-source, not global** — Ruuvi 120s, Matter 2700s
   (measured Matter gaps reach 29 min in normal operation).
 - **Matter history is much shorter than Ruuvi's**, so on 7d/30d those series
@@ -218,5 +223,10 @@ the live database.
   system-level token this one doesn't have. Its probe timeout (4s) is
   deliberately under the container healthcheck timeout (5s).
 - The service worker caches the app shell only; `/api/*` and `/health` are always
-  network-first so stale temperatures are never displayed as current.
+  network-only so stale temperatures are never displayed as current. Opening the
+  page waits at most `SHELL_WAIT_MS` for the network before using the cached
+  shell, because a phone waking its VPN can take seconds.
+- Files under `assets/` have a content hash and are served as immutable;
+  everything else is revalidated. A missing one is a 404, never the app shell,
+  and the page reloads itself when a chunk has gone (`main.jsx`).
 - No authentication of its own — Tailscale plus Caddy is the boundary.
