@@ -682,6 +682,7 @@ export async function fetchLatest() {
       id: sensor.id,
       label: sensor.label,
       kind: sensor.kind,
+      unheated: Boolean(sensor.unheated),
       tempC: row?.temp ?? null,
       humidity: row?.hum ?? null,
       co2: co2.get(sensor.id) ?? null,
@@ -860,6 +861,7 @@ export async function fetchHistory(range = DEFAULT_RANGE, ids = null, endSec = n
         id: s.id,
         label: s.label,
         kind: s.kind,
+        ...(s.unheated ? { unheated: true } : {}),
         // Longest silence that still counts as normal for this sensor. The
         // client bridges null runs up to this long so a sensor reporting more
         // slowly than the bucket width doesn't render as a dashed line, while

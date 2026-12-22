@@ -4,6 +4,7 @@ import { getFloorplan, getGas, getHistory, getLatest, getLights, getDaily, getSe
 import { dayEnd, fmtDayLabel } from './days.js';
 import { fmtAge, fmtDuration, fmtHum, fmtTemp } from './format.js';
 import { outdoorSensor, outsideNow } from './outside.js';
+import { heatedRooms } from './rooms.js';
 import NavBar from './components/NavBar.jsx';
 import NowView from './components/NowView.jsx';
 import PowerCard from './components/PowerCard.jsx';
@@ -102,7 +103,7 @@ function OutsideStatus({ sensor, weather, onOpen }) {
   );
 }
 
-/** Warmest and coolest room right now, among those reporting. */
+/** Warmest and coolest heated room right now, among those reporting. */
 function RoomsSummary({ rooms }) {
   const live = rooms.filter((r) => !r.stale && r.tempC != null);
   if (live.length < 2) return null;
@@ -440,7 +441,7 @@ export default function App() {
 
   const baseLabel = ranges.find((r) => r.key === range)?.label.toLowerCase() ?? range;
   const rangeLabel = end == null ? baseLabel : `the ${baseLabel} to the end of ${fmtDayLabel(day)}`;
-  const rooms = readings?.filter((r) => r.kind === 'room') ?? [];
+  const rooms = heatedRooms(readings);
   const meters = readings?.filter((r) => r.kind === 'power') ?? [];
   const selectedReading = readings?.find((r) => r.id === selected) ?? null;
   // The floor plan places Hue rooms alongside sensors. If the bridge stops

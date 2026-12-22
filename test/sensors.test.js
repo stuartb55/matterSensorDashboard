@@ -13,6 +13,12 @@ test('validateSensors keeps known fields only', () => {
   assert.deepEqual(s, { id: 'loft', label: 'Loft', kind: 'room', source: 'matter', key: 'Loft', slot: 3 });
 });
 
+test('unheated is kept on rooms and refused elsewhere', () => {
+  const loft = { id: 'loft', label: 'Loft', kind: 'room', source: 'matter', key: 'Loft', unheated: true };
+  assert.deepEqual(validateSensors([loft]), [loft]);
+  assert.throws(() => validateSensors([{ ...loft, kind: 'outdoor' }]), /unheated only applies to rooms/);
+});
+
 test('since must be a UTC time', () => {
   const outside = { id: 'outside', label: 'Outside', kind: 'outdoor', source: 'matter', key: 'Outside' };
   const [s] = validateSensors([{ ...outside, since: '2026-01-31T12:00:00Z' }]);
