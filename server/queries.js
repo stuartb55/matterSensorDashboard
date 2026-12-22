@@ -341,10 +341,13 @@ async function latestPower(sensors) {
  * quiet one is unchanged, not offline. `col` names the column in
  * SOURCES.matter, `alias` is what the SQL calls it, and `field` is the boolean
  * it becomes in responses. `on` is a SQL keyword, hence `is_on` in SQL.
+ * `optional` marks a column that only exists once such a device has reported;
+ * naming a missing column would fail the whole query.
  */
 const EVENT_KINDS = {
   door: { col: 'contact', alias: 'closed', field: 'closed' },
   switch: { col: 'onoff', alias: 'is_on', field: 'on' },
+  leak: { col: 'leak', alias: 'wet', field: 'wet', optional: true },
 };
 const isEventDriven = (sensor) => Boolean(EVENT_KINDS[sensor.kind]);
 const truthy = (v) => v !== 0 && v !== false;
@@ -353,6 +356,15 @@ const truthy = (v) => v !== 0 && v !== false;
 // Reading without a limit scans every Matter row ever written, about 2 s per
 // query (measured 2026-12-22 on 1.9 million rows) against 9 ms for a week.
 const STATE_LOOKBACK_SEC = 7 * 86400;
+
+/** Whether a kind's state column can be queried yet. */
+async function hasStateColumn(kind) {
+  const { col, optional } = EVENT_KINDS[kind];
+  if (!optional) return true;
+  const src = SOURCES.matter;
+  const cols = await tableColumns(src.db, src.table);
+  return !cols || cols.has(src[col]);
+}
 
 /** The newest row holding a state, per device, among rows matching `window`. */
 function lastStateSql(kind, sensors, window = null) {
@@ -389,7 +401,7 @@ export const forgetStates = () => lastStates.clear();
  */
 async function latestStates(kind) {
   const sensors = SENSORS.filter((s) => s.kind === kind);
-  if (!sensors.length) return [];
+  if (!sensors.length || !(await hasStateColumn(kind))) return [];
   const { db } = SOURCES.matter;
   const remember = (rows) => {
     for (const row of rows) lastStates.set(row.key, { row, at: Date.now() });
@@ -429,8 +441,8 @@ async function statesBefore(kind, sensors, atSec, options) {
  * Health of each upstream feed, judged from the latest readings. A feed is
  * down when every sensor it carries has gone stale at once: one quiet sensor
  * is a flat battery, all of them together is the gateway or the writer that
- * feeds the database. Doors and switches are left out, since a quiet door is
- * just closed and a quiet light just hasn't been switched.
+ * feeds the database. Doors, switches and leak sensors are left out, since a
+ * quiet door is just closed and a quiet light just hasn't been switched.
  */
 export function feedHealth(readings) {
   const now = Date.now();
@@ -448,7 +460,7 @@ export function feedHealth(readings) {
 }
 
 // ---------------------------------------------------------------------------
-// Door and switch events
+// Door, switch and leak events
 // ---------------------------------------------------------------------------
 
 /**
@@ -492,7 +504,7 @@ async function fetchStateEvents(kind, range, endSec) {
   const src = SOURCES.matter;
   const { col, alias, field } = EVENT_KINDS[kind];
   const keys = sqlList(sensors.map((s) => s.key));
-  const [rows, priorRows] = await Promise.all([
+  const [rows, priorRows] = !(await hasStateColumn(kind)) ? [[], []] : await Promise.all([
     query(
       src.db,
       `
@@ -557,20 +569,30 @@ export async function fetchSwitchEvents(range = DEFAULT_RANGE, endSec = null) {
 }
 
 /**
+ * Wet/dry history for every leak sensor, in the same shape as doors:
+ * `{ range, start, end, leaks: [{ id, label, initial, events: [{ ts, wet }] }] }`.
+ */
+export async function fetchLeakEvents(range = DEFAULT_RANGE, endSec = null) {
+  const { items, ...rest } = await fetchStateEvents('leak', range, endSec);
+  return { ...rest, leaks: items };
+}
+
+/**
  * Current reading for every registered sensor, normalised across both sources.
  * Sensors with no recent data are still returned, with null values, so the UI
  * can show them as offline.
  */
-/** Temperature/humidity devices, as opposed to doors, switches and meters. */
+/** Temperature/humidity devices, as opposed to doors, switches, leak sensors and meters. */
 const isClimate = (sensor) => sensor.kind === 'room' || sensor.kind === 'equipment';
 
 export async function fetchLatest() {
   const meters = SENSORS.filter((sensor) => sensor.kind === 'power');
-  const [ruuviRows, matterRows, doorStateRows, switchStateRows, co2Rows, powerRows] = await Promise.all([
+  const [ruuviRows, matterRows, doorStateRows, switchStateRows, leakStateRows, co2Rows, powerRows] = await Promise.all([
     latestRuuvi(sensorsForSource('ruuvi')),
     latestMatter(sensorsForSource('matter').filter((sensor) => isClimate(sensor))),
     latestStates('door'),
     latestStates('switch'),
+    latestStates('leak'),
     latestCo2(sensorsForSource('ruuvi').filter((sensor) => sensor.hasCo2)),
     latestPower(meters),
   ]);
@@ -585,7 +607,7 @@ export async function fetchLatest() {
   }
 
   const states = new Map();
-  for (const row of [...doorStateRows, ...switchStateRows]) {
+  for (const row of [...doorStateRows, ...switchStateRows, ...leakStateRows]) {
     const sensor = lookup('matter', row.key);
     if (sensor && isEventDriven(sensor)) states.set(sensor.id, row);
   }
@@ -600,7 +622,7 @@ export async function fetchLatest() {
   return SENSORS.map((sensor) => {
     const row = readings.get(sensor.id);
     const state = states.get(sensor.id);
-    // Door contacts and switches are event-driven. Only measuring sensors have
+    // Door contacts, switches and leak sensors are event-driven. Only measuring sensors have
     // a freshness timestamp; an unchanged door or light remains valid
     // regardless of its age.
     const eventDriven = isEventDriven(sensor);
@@ -630,6 +652,8 @@ export async function fetchLatest() {
       closed: sensor.kind === 'door' && state?.closed != null ? truthy(state.closed) : null,
       // Switched light only: whether the relay is on.
       on: sensor.kind === 'switch' && state?.is_on != null ? truthy(state.is_on) : null,
+      // Leak sensor only: whether it is detecting water.
+      wet: sensor.kind === 'leak' && state?.wet != null ? truthy(state.wet) : null,
       stateTs,
       ts,
       ageSec,
@@ -766,9 +790,8 @@ export async function fetchHistory(range = DEFAULT_RANGE, ids = null, endSec = n
   if (!RANGES[range]) throw new Error(`unknown range: ${range}`);
   const { bucketSec } = RANGES[range];
 
-  // Contact and on/off changes are discrete events, not a measured series.
-  // Keeping doors and switches out of this contract avoids presenting null
-  // charts.
+  // Contact, on/off and leak changes are discrete events, not a measured
+  // series. Keeping them out of this contract avoids presenting null charts.
   const wanted = (ids?.length ? SENSORS.filter((s) => ids.includes(s.id)) : SENSORS)
     .filter((s) => !isEventDriven(s));
   if (!wanted.length) return { range, end: endSec, bucketSec, t: [], series: [] };

@@ -38,7 +38,8 @@ npm run dev:web        # Vite dev server on :5174, proxies /api to :8090
 Four sections, on a bar at the bottom of a phone and along the top elsewhere:
 
 - **Now**: every current value on one phone screen. Rooms, hot water and the
-  power meter as small tiles with a sparkline, then doors and lights. Tap any
+  power meter as small tiles with a sparkline, then doors, leak sensors and
+  lights. While a leak sensor is wet, every section opens with a warning. Tap any
   of them for its history.
 - **Plan**: the floor plan, a whole floor fitted to the screen.
 - **Trends**: the room comparison and inside against outside.
@@ -132,12 +133,14 @@ replaces the built-in list entirely:
 }
 ```
 
-- `kind` is `room`, `equipment`, `door`, `power` or `switch`; `source` is
-  `ruuvi` or `matter` (doors and switches must be `matter`); `key` is the
+- `kind` is `room`, `equipment`, `door`, `power`, `switch` or `leak`; `source` is
+  `ruuvi` or `matter` (doors, switches and leak sensors must be `matter`); `key` is the
   sensor's tag value upstream (`name` for Ruuvi, `node` for Matter). A `switch`
   is an on/off relay such as a Shelly 1 Gen4 driving a light: it reads the
   `switch_on` column, shows in the Lights section and on the floor plan, and
-  opens an on/off history like a door's.
+  opens an on/off history like a door's. A `leak` is a water leak sensor such as
+  the IKEA KLIPPBOK: it reads the `leak_detected` column, shows Dry or Water next
+  to the doors and on the floor plan, and opens a history of when it was wet.
 - Optional: `noBattery`, `hasCo2` (Ruuvi only), `staleAfterSec`, `heating`, and
   `slot` (1–8), the colour slot for a sensor the built-in palette doesn't know.
 - A file that fails validation stops the server with every problem listed in
@@ -268,6 +271,7 @@ checks, with a bypass for the repo admin so direct pushes still work.
 | `GET /api/history?range=24h&sensors=a,b&end=…` | Bucketed series on a shared time axis; `end` (epoch seconds, optional) ends the window in the past |
 | `GET /api/doors/events?range=24h&end=…` | Each door's state at the start of the range and every change in it |
 | `GET /api/switches/events?range=24h&end=…` | The same for switched lights: on/off at the start of the range and every change |
+| `GET /api/leaks/events?range=24h&end=…` | The same for leak sensors: wet/dry at the start of the range and every change |
 | `GET /api/floorplan` | Floor layouts and sensor positions |
 | `GET /api/weather` | Outdoor temperature and humidity from Open-Meteo, 15 min cache |
 | `GET /api/daily` | 31 days of hourly buckets for calendar-day views, plus the energy tariff, 10 min cache |

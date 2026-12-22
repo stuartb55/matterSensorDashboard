@@ -79,7 +79,8 @@ returns a row for every registered sensor, with nulls and `stale: true` for ones
 that have gone quiet — sensors never vanish from the UI. `feedHealth()` rides
 along in the same response: a source is `down` when every non-door sensor on
 it is stale at once, which the UI reports as one upstream problem. Switches
-(on/off relays) are event-driven like doors, so they are left out the same way.
+(on/off relays) and leak sensors are event-driven like doors, so they are left
+out the same way.
 
 **The history contract.** `fetchHistory()` returns
 `{ range, bucketSec, t[], series[] }`, where `t` is an evenly spaced,
@@ -92,7 +93,12 @@ the state in force when the range opened plus each change, with repeats of
 the same state collapsed by `stateTransitions()`. Switched lights
 (`kind: "switch"`, the `switch_on` column) share that machinery through
 `EVENT_KINDS` in `server/queries.js`: `/api/switches/events` has the same shape
-with `on` in place of `closed`, and `DoorSheet.jsx` serves both kinds.
+with `on` in place of `closed`, and `DoorSheet.jsx` serves every kind. Leak
+sensors (`kind: "leak"`, the `leak_detected` column, `/api/leaks/events`,
+`wet`) are the third. Their column is `optional`: InfluxDB creates it when the
+first leak sensor reports, and naming it before then would fail the query, so
+`hasStateColumn()` checks first. A wet sensor also raises `LeakNotice` above
+every section.
 The whole frontend assumes this shared axis; charts, sparklines and tables index
 into it directly.
 
@@ -169,7 +175,7 @@ the live database.
   or DataFusion lowercases them and the query fails.
 - **InfluxDB returns naive UTC timestamps.** Always go through `parseInfluxTime`;
   bare `Date.parse` reads them as local time.
-- **Never read a door or switch state without a time limit first.** They write
+- **Never read a door, switch or leak state without a time limit first.** They write
   only on change, so the newest row can be months old, but an unlimited read
   scans the whole Matter table: about 2 s, on every page open. `latestStates()`
   reads a week, goes further back only for devices missing from it, and

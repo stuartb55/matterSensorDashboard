@@ -38,4 +38,8 @@ test('doors and switches must come from matter, where their state columns live',
   );
   const [s] = validateSensors([{ id: 'lamp', label: 'Lamp', kind: 'switch', source: 'matter', key: 'Lamp', noBattery: true }]);
   assert.equal(s.kind, 'switch');
+  assert.throws(
+    () => validateSensors([{ id: 'sink', label: 'Sink', kind: 'leak', source: 'ruuvi', key: 'Sink' }]),
+    /leak sensors must use the matter source/,
+  );
 });

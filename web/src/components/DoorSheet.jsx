@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import Sheet, { CloseButton } from './Sheet.jsx';
-import { getDoorEvents, getSwitchEvents } from '../api.js';
-import { doorSummary, onSpells, openSpells } from '../doors.js';
+import { getDoorEvents, getLeakEvents, getSwitchEvents } from '../api.js';
+import { doorSummary, onSpells, openSpells, wetSpells } from '../doors.js';
 import { fmtAge, fmtDuration, fmtTick, fmtTime } from '../format.js';
 
 const LIST_LIMIT = 30;
 
 /**
- * Doors and switched lights are both event-driven, so they share this sheet.
- * Each kind brings its own data, spell maker and words; "active" is a door
- * standing open or a light being on.
+ * Doors, switched lights and leak sensors are all event-driven, so they share
+ * this sheet. Each kind brings its own data, spell maker and words; "active" is
+ * a door standing open, a light being on or a sensor being wet.
  */
 const KINDS = {
   door: {
@@ -47,6 +47,24 @@ const KINDS = {
     lasted: 'on',
     timeline: 'door-timeline-on',
     marker: (active) => `light-indicator ${active ? 'is-on' : 'is-off'}`,
+  },
+  leak: {
+    load: getLeakEvents,
+    list: (d) => d.leaks,
+    spells: wetSpells,
+    isActive: (e) => e.wet,
+    now: (r) => (r.wet == null ? 'Unknown' : r.wet ? 'Water' : 'Dry'),
+    noun: 'leak',
+    activeTitle: 'Water detected',
+    blocks: 'Each block is a time the sensor was wet.',
+    countLabel: 'Leaks',
+    forLabel: 'Wet for',
+    started: 'Water',
+    stopped: 'Dry',
+    still: 'still wet',
+    lasted: 'wet',
+    timeline: 'door-timeline-wet',
+    marker: (active) => `door-indicator ${active ? 'is-wet' : 'is-dry'}`,
   },
 };
 
@@ -87,7 +105,7 @@ function Timeline({ spells, startMs, endMs, unknownUntil, range, activeClass }) 
   );
 }
 
-/** When each door opened and closed, or each light went on and off, over the selected range. */
+/** When a door opened and closed, a light went on and off or a sensor got wet, over the selected range. */
 export default function DoorSheet({ reading, range, end = null, rangeLabel, rangeBar, onClose }) {
   const words = KINDS[reading.kind] ?? KINDS.door;
   const [data, setData] = useState(null);

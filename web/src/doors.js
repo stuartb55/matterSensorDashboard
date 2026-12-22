@@ -1,6 +1,6 @@
 /**
  * Active spells for one event-driven device across a window: the times a door
- * stood open or a light was on. `initial` is whether it was active when the
+ * stood open, a light was on or a leak sensor was wet. `initial` is whether it was active when the
  * window opened (null if unknown), and `events` are `{ ts, active }` changes
  * inside it. Times are epoch milliseconds. A spell still running at `endMs`
  * is marked `ongoing`; one already running at `startMs` is clipped to it and
@@ -38,7 +38,12 @@ export function onSpells(initial, events, startMs, endMs) {
   return activeSpells(initial, events.map((e) => ({ ts: e.ts, active: e.on })), startMs, endMs);
 }
 
-/** Times opened (or switched on), total time active and the longest spell, in seconds. */
+/** Wet spells for one leak sensor, from its `{ ts, wet }` changes. */
+export function wetSpells(initial, events, startMs, endMs) {
+  return activeSpells(initial, events.map((e) => ({ ts: e.ts, active: e.wet })), startMs, endMs);
+}
+
+/** Times opened (or switched on, or wetted), total time active and the longest spell, in seconds. */
 export function doorSummary(spells) {
   let totalMs = 0;
   let longestMs = 0;

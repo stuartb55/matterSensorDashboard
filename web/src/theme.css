@@ -395,7 +395,7 @@ button {
   margin-top: 2px;
 }
 
-/* Doors and lights: a name, a state and one short fact, three across. */
+/* Doors, leak sensors and lights: a name, a state and one short fact, three across. */
 .state-tiles {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
@@ -985,11 +985,15 @@ button.marker:active {
 .marker-key.door-indicator {
   background: var(--text-muted);
 }
-.marker-key.door-indicator.is-closed {
+.marker-key.door-indicator.is-closed,
+.marker-key.door-indicator.is-dry {
   background: var(--status-good);
 }
 .marker-key.door-indicator.is-open {
   background: var(--status-serious);
+}
+.marker-key.door-indicator.is-wet {
+  background: var(--status-critical);
 }
 .marker-value {
   font-size: 0.86rem;
@@ -1113,11 +1117,15 @@ button.marker:active {
 .muted {
   color: var(--text-muted);
 }
-.door-indicator.is-closed {
+.door-indicator.is-closed,
+.door-indicator.is-dry {
   background: var(--status-good);
 }
 .door-indicator.is-open {
   background: var(--status-serious);
+}
+.door-indicator.is-wet {
+  background: var(--status-critical);
 }
 .door-timeline {
   margin: 4px 4px 12px;
@@ -1139,6 +1147,9 @@ button.marker:active {
 }
 .door-timeline-on {
   fill: var(--status-warning);
+}
+.door-timeline-wet {
+  fill: var(--status-critical);
 }
 .door-timeline-axis {
   display: flex;

@@ -85,6 +85,10 @@ function describe(r, measure) {
     const state = r.closed == null ? 'Unknown' : r.closed ? 'Closed' : 'Open';
     return { value: state, spoken: state };
   }
+  if (r.kind === 'leak') {
+    const state = r.wet == null ? 'Unknown' : r.wet ? 'Water' : 'Dry';
+    return { value: state, spoken: r.wet ? 'water detected' : state };
+  }
   if (r.kind === 'switch') {
     const state = r.on == null ? 'Unknown' : r.on ? 'On' : 'Off';
     return { value: state, spoken: state };
@@ -360,14 +364,21 @@ export default function FloorPlan({ plan, readings, onOpen, readOnly = false }) 
                   : r.closed
                     ? ' is-closed'
                     : ' is-open'
+                : r.kind === 'leak'
+                  ? r.wet == null
+                    ? ' is-unknown'
+                    : r.wet
+                      ? ' is-wet'
+                      : ' is-dry'
                 : r.kind === 'lights'
                   ? ` is-lights is-${lightsSummary(r).state}`
                   : r.kind === 'switch'
                     ? ` is-lights is-${r.on == null ? 'unknown' : r.on ? 'on' : 'off'}`
                     : '';
-            // Doors and lights show a state indicator; everything else its series colour.
+            // Doors, leak sensors and lights show a state indicator; everything
+            // else its series colour.
             const keyClass =
-              r.kind === 'door'
+              r.kind === 'door' || r.kind === 'leak'
                 ? ' door-indicator'
                 : r.kind === 'lights' || r.kind === 'switch'
                   ? ' light-indicator'

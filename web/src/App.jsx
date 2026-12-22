@@ -33,6 +33,21 @@ const HISTORY_POLL_MS = 120_000;
 const GAS_POLL_MS = 30 * 60_000;
 const DAILY_TTL_MS = 10 * 60_000;
 
+// Kinds with a history of changes rather than a chart, shown by DoorSheet.
+const EVENT_KINDS = new Set(['door', 'switch', 'leak']);
+
+/** Water somewhere, said first on every section until the sensor is dry. */
+function LeakNotice({ readings }) {
+  const wet = readings?.filter((r) => r.wet) ?? [];
+  if (!wet.length) return null;
+  return (
+    <div className="notice error" role="alert">
+      <span className="dot bad" aria-hidden="true" />
+      <strong>Water detected: {wet.map((r) => r.label).join(', ')}</strong>
+    </div>
+  );
+}
+
 /**
  * One line per feed that has gone quiet as a whole, so an upstream outage
  * reads as one problem with one place to look, not a page of stale cards.
@@ -477,6 +492,8 @@ export default function App() {
         </div>
       )}
 
+      <LeakNotice readings={readings} />
+
       {!error && <FeedNotice feeds={feeds} />}
 
       {!wall && <NavBar view={view} onChange={openView} hasPlan={plan != null || view === 'plan'} />}
@@ -566,7 +583,7 @@ export default function App() {
       </footer>}
 
       <Suspense fallback={null}>
-      {(selectedReading?.kind === 'door' || selectedReading?.kind === 'switch') && (
+      {selectedReading && EVENT_KINDS.has(selectedReading.kind) && (
         <DoorSheet
           reading={selectedReading}
           range={range}
@@ -589,7 +606,7 @@ export default function App() {
         />
       )}
 
-      {selectedReading && selectedReading.kind !== 'door' && selectedReading.kind !== 'switch' && (
+      {selectedReading && !EVENT_KINDS.has(selectedReading.kind) && (
         <DetailSheet
           reading={selectedReading}
           series={seriesById.get(selectedReading.id)}

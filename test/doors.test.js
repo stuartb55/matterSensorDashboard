@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { doorSummary, onSpells, openSpells } from '../web/src/doors.js';
+import { doorSummary, onSpells, openSpells, wetSpells } from '../web/src/doors.js';
 
 const min = 60_000;
 
@@ -38,4 +38,15 @@ test('onSpells pairs switching on with switching off', () => {
   assert.deepEqual(doorSummary(spells), { opens: 1, openSec: 15 * 60, longestSec: 15 * 60 });
   // A light already on when the window opens is clipped and still running.
   assert.deepEqual(onSpells(true, [], 0, 60 * min), [{ from: 0, to: 60 * min, fromStart: true, ongoing: true }]);
+});
+
+test('wetSpells pairs a leak with drying out', () => {
+  const events = [
+    { ts: 10 * min, wet: true },
+    { ts: 40 * min, wet: false },
+  ];
+  assert.deepEqual(wetSpells(false, events, 0, 60 * min), [
+    { from: 10 * min, to: 40 * min, fromStart: false, ongoing: false },
+  ]);
+  assert.deepEqual(wetSpells(null, [], 0, 60 * min), []);
 });
