@@ -56,7 +56,7 @@ at startup if neither is set.
 ## Architecture
 
 **The sensor registry is the spine.** `server/sensors.js` holds `SOURCES` (the
-two upstream schemas) and `SENSORS` (sixteen devices). Everything else — SQL
+two upstream schemas) and `SENSORS` (seventeen devices). Everything else — SQL
 generation, response shaping, staleness, battery units, the public `/api/sensors`
 payload — derives from it. Adding a sensor from an existing source is a one-line
 change there and nothing else. On the host, `config/sensors.json`
@@ -134,9 +134,21 @@ bridge failure dims the Lights section but never sets the sensor error banner.
 
 **Outdoor weather comes from Open-Meteo, not InfluxDB.** `server/weather.js`
 reads it with `WEATHER_LAT`/`WEATHER_LON` from `.env` (off when unset), keeps
-only hours already past, and caches for 15 minutes. It is a reference, not a
-sensor: it never joins the room comparison (it would flatten it), and draws in
-neutral ink, dashed, on its own Inside and outside chart.
+only hours already past, and caches for 15 minutes.
+
+**The outdoor sensor comes first, Open-Meteo second.** A sensor of
+`kind: "outdoor"` travels the climate path (`isClimate()`) like a room, but
+isn't one: no tile, no room comparison (it would flatten it), no part in the
+rooms' average. `web/src/outside.js` picks the source for the header, the
+Inside and outside chart (neutral ink, dashed) and the gas panel: the sensor's
+readings, or Open-Meteo where the sensor has been silent for longer than is
+normal for it, which covers all the time before it was fitted. The header says
+when the figure is Open-Meteo's. The two are never mixed within the sensor's
+normal silence, or the line would jump between them.
+
+**`since` is when a sensor reached its place.** Readings before it are dropped
+from the latest values and from history, because a node keeps its tag when it
+moves: the outside sensor was paired indoors.
 
 **Heating gas comes from Octopus Energy, not InfluxDB.** `server/octopus.js`
 reads half-hourly smart meter consumption with `OCTOPUS_API_KEY` and

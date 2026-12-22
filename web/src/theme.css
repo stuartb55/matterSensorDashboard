@@ -1266,6 +1266,15 @@ button.marker:active {
 .masthead .status.outside {
   font-variant-numeric: tabular-nums;
 }
+/* With an outdoor sensor the reading is a button. The padding, cancelled by
+   the margin, gives it a finger-sized target without moving the header. */
+.masthead-meta button.status.outside {
+  padding: 10px 8px;
+  margin: -10px -8px;
+  text-decoration: underline;
+  text-decoration-color: var(--axis);
+  text-underline-offset: 3px;
+}
 .legend-key.is-dashed,
 .tooltip-key.is-dashed {
   height: 0;

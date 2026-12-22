@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import DailyBars from './DailyBars.jsx';
 import { meanSeries } from '../format.js';
+import { outdoorSensor, outsideSeries } from '../outside.js';
 import { comparePeriods, dayCost, dayMeans, gasDays, withWeather } from '../gas.js';
 
 const fmtDay = (sec) =>
@@ -34,8 +35,8 @@ export default function GasPanel({ gas, daily, weather }) {
     const base = gasDays(gas.t, gas.kwh);
     const rooms = (daily?.series ?? []).filter((s) => s.kind === 'room');
     const inside = rooms.length ? dayMeans(daily.t, meanSeries(rooms.map((s) => s.temp))) : new Map();
-    const outside = weather?.hourly?.t?.length
-      ? dayMeans(weather.hourly.t, weather.hourly.temp)
+    const outside = daily
+      ? dayMeans(daily.t, outsideSeries(daily.t, outdoorSensor(daily.series), weather, daily.bucketSec).values)
       : new Map();
     return withWeather(base, inside, outside);
   }, [gas, daily, weather]);
