@@ -140,7 +140,9 @@ replaces the built-in list entirely:
   `switch_on` column, shows in the Lights section and on the floor plan, and
   opens an on/off history like a door's. A `leak` is a water leak sensor such as
   the IKEA KLIPPBOK: it reads the `leak_detected` column, shows Dry or Water next
-  to the doors and on the floor plan, and opens a history of when it was wet.
+  to the doors and on the floor plan, and opens a history of when it was wet. It
+  shows Offline once the Matter server can't reach it, from the `thread` table
+  that matter-influx's `thread-diag` writes every ten minutes.
 - Optional: `noBattery`, `hasCo2` (Ruuvi only), `staleAfterSec`, `heating`, and
   `slot` (1–8), the colour slot for a sensor the built-in palette doesn't know.
 - A file that fails validation stops the server with every problem listed in

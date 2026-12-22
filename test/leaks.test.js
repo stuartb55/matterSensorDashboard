@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { answer, influxTime, sent } from './influx-mock.js';
+import { leakState } from '../web/src/leaks.js';
 
 // Its own sensor list, so these tests don't depend on which leak sensors the
 // house has. The registry is read at import time, hence the late imports.
@@ -66,4 +67,32 @@ test('leak rows become wet/dry changes, and a quiet sensor is not stale', async 
 
   const h = await fetchHistory('1h');
   assert.ok(!h.series.some((s) => s.id === 'sink_leak'), 'leak sensors stay out of the history contract');
+});
+
+test('a leak sensor the Matter server cannot reach is stale, whatever it last said', async () => {
+  const read = async (reach) => {
+    answer(({ sql }) => {
+      if (/information_schema/.test(sql)) return columns('time', 'node', 'leak_detected');
+      if (/FROM thread/.test(sql)) return reach();
+      if (/leak_detected/.test(sql)) return [{ key: 'Sink leak', wet: 0, time: influxTime(Date.now() - 86400_000) }];
+      return [];
+    });
+    return (await fetchLatest()).find((r) => r.id === 'sink_leak');
+  };
+  const gone = await read(() => [{ key: 'Sink leak', reachable: 0 }]);
+  assert.deepEqual([gone.wet, gone.stale], [false, true]);
+  assert.equal((await read(() => [{ key: 'Sink leak', reachable: 1 }])).stale, false);
+  assert.equal((await read(() => [])).stale, false, 'no recent poll says nothing about the sensor');
+  const failed = await read(() => {
+    throw new Error('no such table');
+  });
+  assert.deepEqual([failed.wet, failed.stale], [false, false], 'a failed lookup costs only the offline mark');
+});
+
+test('leakState never calls an unreachable sensor dry', () => {
+  const text = (wet, stale) => leakState({ wet, stale }).text;
+  assert.deepEqual(
+    [text(false, false), text(true, false), text(null, false), text(false, true), text(null, true), text(true, true)],
+    ['Dry', 'Water', 'Unknown', 'Offline', 'Offline', 'Water'],
+  );
 });

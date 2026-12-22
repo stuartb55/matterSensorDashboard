@@ -677,6 +677,12 @@ button {
   margin-bottom: 14px;
   padding: 0 2px;
 }
+.sheet-note {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin: 4px 0 0;
+}
+
 .sheet-head h2 {
   margin: 0;
   font-size: 1.25rem;
