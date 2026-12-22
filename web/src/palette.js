@@ -7,7 +7,8 @@
 // DASHED_IDS), which makes hue and line style together its identity. Hot Water is
 // equipment on its own scale and never shares a plot with the rooms, so it
 // takes slot 1 without any risk of collision. The power meter is the same: its
-// own watt scale, never on a plot with anything else.
+// own watt scale, never on a plot with anything else. So is the outdoor sensor,
+// which draws in neutral ink on the one chart it shares with the rooms' average.
 const SLOT_BY_ID = {
   living_room: 1,
   bedroom: 2,
@@ -20,6 +21,7 @@ const SLOT_BY_ID = {
   bedroom_4: 2,
   hot_water: 1,
   network_power: 1,
+  outside: 1,
 };
 
 /** Rooms that share a hue with another room and are told apart by a dashed line. */

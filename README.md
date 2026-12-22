@@ -222,10 +222,17 @@ With `WEATHER_LAT` and `WEATHER_LON` set in `.env`, the server reads outdoor
 temperature and humidity from [Open-Meteo](https://open-meteo.com/) (free, no
 key) every 15 minutes. The header shows the current outdoor reading, and Trends
 adds an **Inside and outside** chart: the average of the rooms against the
-hourly outdoor temperature, on its own scale so the room comparison isn't
-flattened. Up to 92 days of outdoor history is available. Two decimal places
+outdoor temperature, on its own scale so the room comparison isn't
+flattened. Up to 92 days of Open-Meteo history is available. Two decimal places
 of latitude and longitude (about 1 km) are plenty; the coordinates are sent
 only to Open-Meteo, never to the browser.
+
+A sensor registered with `kind: "outdoor"` takes over from Open-Meteo in the
+header (tap it for the sensor's history), the chart and the gas figures.
+Open-Meteo still covers the time before the sensor's first reading and any spell
+when it is out of reach; the header marks that with "(Open-Meteo)". Set
+`since` (a UTC time, `2026-01-31T12:00:00Z`) on a sensor that was paired
+somewhere else first, so its earlier readings are left out.
 
 ## Heating gas
 

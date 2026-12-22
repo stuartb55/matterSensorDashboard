@@ -94,6 +94,18 @@ export const DEFAULT_SENSORS = [
   { id: 'closet', label: 'Closet', kind: 'room', source: 'matter', key: 'Closet' },
   // IKEA TIMMERFLOTTE: node_id 14.
   { id: 'bedroom_4', label: '4th Bedroom', kind: 'room', source: 'matter', key: '4th bedroom' },
+  // IKEA TIMMERFLOTTE: node_id 16, outdoors. Not a room, so it stays out of
+  // the tiles, the room comparison and the averages: it is the outside
+  // temperature in the header, Trends and the gas figures, ahead of
+  // Open-Meteo. `since` leaves out what it read indoors before it was put up.
+  {
+    id: 'outside',
+    label: 'Outside',
+    kind: 'outdoor',
+    source: 'matter',
+    key: 'Outside',
+    since: '2026-12-22T23:15:00Z',
+  },
   // Contact state is event-driven, so its latest known state is retained
   // without treating the time since it changed as an outage.
   {
@@ -150,8 +162,9 @@ export const DEFAULT_SENSORS = [
   { id: 'kitchen_sink', label: 'Kitchen sink', kind: 'leak', source: 'matter', key: 'Kitchen sink' },
 ];
 
-const KINDS = new Set(['room', 'equipment', 'door', 'power', 'switch', 'leak']);
+const KINDS = new Set(['room', 'equipment', 'outdoor', 'door', 'power', 'switch', 'leak']);
 const ID_RE = /^[a-z0-9_]+$/;
+const SINCE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 /**
  * Check a sensor list from the config file and return it normalised, or throw
@@ -185,6 +198,9 @@ export function validateSensors(list) {
     if (raw.staleAfterSec != null && !(Number.isFinite(raw.staleAfterSec) && raw.staleAfterSec > 0)) {
       fail('staleAfterSec must be a positive number');
     }
+    if (raw.since != null && !(SINCE_RE.test(raw.since) && Number.isFinite(Date.parse(raw.since)))) {
+      fail('since must be a UTC time like 2026-01-31T12:00:00Z');
+    }
     if (raw.heating != null) {
       const { minRiseC, hotC } = raw.heating;
       if (!Number.isFinite(minRiseC) || !Number.isFinite(hotC)) fail('heating needs minRiseC and hotC numbers');
@@ -194,6 +210,7 @@ export function validateSensors(list) {
     if (raw.hasCo2) sensor.hasCo2 = true;
     if (raw.slot != null) sensor.slot = raw.slot;
     if (raw.staleAfterSec != null) sensor.staleAfterSec = raw.staleAfterSec;
+    if (raw.since != null) sensor.since = raw.since;
     if (raw.heating != null) sensor.heating = { minRiseC: raw.heating.minRiseC, hotC: raw.heating.hotC };
     return sensor;
   });

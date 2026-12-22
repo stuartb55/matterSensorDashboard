@@ -13,6 +13,15 @@ test('validateSensors keeps known fields only', () => {
   assert.deepEqual(s, { id: 'loft', label: 'Loft', kind: 'room', source: 'matter', key: 'Loft', slot: 3 });
 });
 
+test('since must be a UTC time', () => {
+  const outside = { id: 'outside', label: 'Outside', kind: 'outdoor', source: 'matter', key: 'Outside' };
+  const [s] = validateSensors([{ ...outside, since: '2026-01-31T12:00:00Z' }]);
+  assert.equal(s.since, '2026-01-31T12:00:00Z');
+  for (const since of ['2026-01-31', '2026-01-31T12:00:00', '2026-13-45T12:00:00Z', 5]) {
+    assert.throws(() => validateSensors([{ ...outside, since }]), /since must be a UTC time/);
+  }
+});
+
 test('validateSensors names every problem', () => {
   assert.throws(
     () =>

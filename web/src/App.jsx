@@ -3,6 +3,7 @@ import { registerSlots } from './palette.js';
 import { getFloorplan, getGas, getHistory, getLatest, getLights, getDaily, getSensors, getWeather } from './api.js';
 import { dayEnd, fmtDayLabel } from './days.js';
 import { fmtAge, fmtDuration, fmtHum, fmtTemp } from './format.js';
+import { outdoorSensor, outsideNow } from './outside.js';
 import NavBar from './components/NavBar.jsx';
 import NowView from './components/NowView.jsx';
 import PowerCard from './components/PowerCard.jsx';
@@ -72,6 +73,32 @@ function FeedNotice({ feeds }) {
         ))}
       </span>
     </div>
+  );
+}
+
+/**
+ * The outside temperature in the header. With an outdoor sensor it opens the
+ * sensor's sheet; while that sensor is quiet the figure is Open-Meteo's, and
+ * says so.
+ */
+function OutsideStatus({ sensor, weather, onOpen }) {
+  const now = outsideNow(sensor, weather);
+  if (!now && !sensor) return null;
+  const text = now
+    ? `Outside ${fmtTemp(now.tempC)}°${now.humidity != null ? ` · ${fmtHum(now.humidity)}%` : ''}`
+    : 'Outside —';
+  if (!sensor) return <p className="status outside">{text}</p>;
+  const standIn = now?.source === 'open-meteo';
+  return (
+    <button
+      type="button"
+      className="status outside"
+      onClick={() => onOpen(sensor.id)}
+      aria-label={`${text}${standIn ? ', from Open-Meteo, the outside sensor is offline' : ''}. Open detail.`}
+    >
+      {text}
+      {standIn && ' (Open-Meteo)'}
+    </button>
   );
 }
 
@@ -192,7 +219,7 @@ export default function App() {
   // detail sheet opens and reused for ten minutes.
   const [daily, setDaily] = useState(null);
   const dailyAt = useRef(0);
-  // Outdoor reference, or null when no location is configured.
+  // Open-Meteo's outdoor reference, or null when no location is configured.
   const [weather, setWeather] = useState(null);
   // Heating gas from the smart meter, or null when Octopus isn't set up.
   const [gas, setGas] = useState(null);
@@ -472,12 +499,7 @@ export default function App() {
             />
             {error ? 'Connection lost' : readings ? `Updated ${fmtAge(freshest)}` : 'Loading…'}
           </p>
-          {weather?.current?.tempC != null && (
-            <p className="status outside">
-              Outside {fmtTemp(weather.current.tempC)}°
-              {weather.current.humidity != null && ` · ${fmtHum(weather.current.humidity)}%`}
-            </p>
-          )}
+          <OutsideStatus sensor={outdoorSensor(readings)} weather={weather} onOpen={setSelected} />
         </div>
       </header>
 

@@ -612,7 +612,13 @@ export async function fetchLeakEvents(range = DEFAULT_RANGE, endSec = null) {
  * can show them as offline.
  */
 /** Temperature/humidity devices, as opposed to doors, switches, leak sensors and meters. */
-const isClimate = (sensor) => sensor.kind === 'room' || sensor.kind === 'equipment';
+const isClimate = (sensor) => ['room', 'equipment', 'outdoor'].includes(sensor.kind);
+
+/**
+ * Whether a reading was taken before the sensor's `since`: while it was still
+ * somewhere else, so not a reading of the place it is named after.
+ */
+const isBefore = (sensor, ms) => sensor.since != null && ms != null && ms < Date.parse(sensor.since);
 
 export async function fetchLatest() {
   const meters = SENSORS.filter((sensor) => sensor.kind === 'power');
@@ -641,6 +647,7 @@ export async function fetchLatest() {
     for (const row of rows) {
       const sensor = lookup(source, row.key);
       if (!sensor) continue; // device not in the registry
+      if (isBefore(sensor, parseInfluxTime(row.time))) continue;
       readings.set(sensor.id, row);
     }
   }
@@ -875,7 +882,7 @@ export async function fetchHistory(range = DEFAULT_RANGE, ids = null, endSec = n
       const target = series.get(sensor.id);
       if (!target) continue;
       const ms = parseInfluxTime(row.bucket);
-      if (ms == null) continue;
+      if (ms == null || isBefore(sensor, ms)) continue;
       const i = indexOf(Math.floor(ms / 1000));
       if (i === -1) continue;
       target.temp[i] = row.temp ?? null;

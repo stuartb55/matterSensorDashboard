@@ -2,7 +2,16 @@ import { useMemo, useState } from 'react';
 import TimeChart from './TimeChart.jsx';
 import TableView from './TableView.jsx';
 import { readTheme } from '../palette.js';
-import { alignHourly, bridgeGaps, meanSeries } from '../format.js';
+import { bridgeGaps, meanSeries } from '../format.js';
+import { outdoorSensor, outsideSeries } from '../outside.js';
+
+/** Where the outside line came from, for the caption. */
+function sourceNote({ fromSensor, fromModel }) {
+  if (!fromSensor) return 'hourly, from Open-Meteo';
+  return fromModel
+    ? 'from the outside sensor, or Open-Meteo where it has no readings'
+    : 'from the outside sensor';
+}
 
 /**
  * Inside against outside on one temperature scale. Putting the outdoor line on
@@ -15,15 +24,16 @@ export default function OutsideChart({ t, series, bucketSec, weather, range, ran
   const [showTable, setShowTable] = useState(false);
 
   const lines = useMemo(() => {
-    if (!weather?.hourly?.t?.length || !t.length) return null;
+    if (!t.length) return null;
     const theme = readTheme();
     const rooms = series.filter((s) => s.kind === 'room');
     const inside = meanSeries(rooms.map((s) => s.temp));
-    const outside = alignHourly(t, weather.hourly.t, weather.hourly.temp, bucketSec);
-    if (!outside.some((v) => v != null)) return null;
+    const outside = outsideSeries(t, outdoorSensor(series), weather, bucketSec);
+    if (!outside.fromSensor && !outside.fromModel) return null;
     return {
       inside,
-      outside,
+      outside: outside.values,
+      note: sourceNote(outside),
       series: [
         {
           label: 'Inside',
@@ -36,7 +46,7 @@ export default function OutsideChart({ t, series, bucketSec, weather, range, ran
           label: 'Outside',
           color: theme.muted,
           dash: [6, 4],
-          values: bridgeGaps(outside, bucketSec, 3600 + bucketSec),
+          values: outside.drawn,
         },
       ],
     };
@@ -48,8 +58,7 @@ export default function OutsideChart({ t, series, bucketSec, weather, range, ran
     <section className="panel">
       <h3 className="panel-title">Inside and outside</h3>
       <p className="panel-sub">
-        Average of the rooms against the outdoor temperature (hourly, from Open-Meteo) over{' '}
-        {rangeLabel}.
+        Average of the rooms against the outdoor temperature ({lines.note}) over {rangeLabel}.
       </p>
       <TimeChart
         t={t}

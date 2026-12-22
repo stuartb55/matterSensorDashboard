@@ -5,6 +5,7 @@ import { answer, influxTime, sent } from './influx-mock.js';
 const { parseInfluxTime, forgetStates, fetchHistory, fetchLatest, publicRanges, RANGES, timeChunks, timeWindow, CHUNK_SEC } = await import(
   '../server/queries.js'
 );
+const { SENSORS } = await import('../server/sensors.js');
 
 test('parseInfluxTime reads naive timestamps as UTC', () => {
   assert.equal(parseInfluxTime('2026-08-14T09:32:29.417'), Date.UTC(2026, 7, 14, 9, 32, 29, 417));
@@ -139,6 +140,37 @@ test('fetchLatest merges a Matter node whose fields arrive on separate rows', as
   assert.equal(kitchen.tempC, 19.2);
   assert.equal(kitchen.humidity, 55);
   assert.equal(kitchen.stale, false);
+});
+
+test('readings from before a sensor reached its place are left out', async () => {
+  const outside = SENSORS.find((s) => s.id === 'outside');
+  const configured = outside.since;
+  const { bucketSec } = RANGES['1h'];
+  const lastBucket = Math.floor(Date.now() / 1000 / bucketSec) * bucketSec;
+  const moved = lastBucket - 10 * bucketSec;
+  outside.since = new Date(moved * 1000).toISOString();
+  try {
+    let at = moved - 60;
+    answer(({ sql }) => {
+      if (/trank = 1/.test(sql)) return [{ key: 'Outside', temp: 21, hum: 50, batt: 100, time: influxTime(at * 1000) }];
+      if (/temp_lo/.test(sql)) {
+        return [moved - bucketSec, moved, lastBucket].map((b, i) => ({
+          bucket: influxTime(b * 1000), key: 'Outside', temp: [21, 6, 5][i],
+        }));
+      }
+      return [];
+    });
+    const latest = async () => (await fetchLatest()).find((r) => r.id === 'outside');
+    assert.equal((await latest()).tempC, null);
+    assert.equal((await latest()).stale, true);
+    at = lastBucket;
+    assert.equal((await latest()).tempC, 21);
+
+    const { series } = await fetchHistory('1h');
+    assert.deepEqual(series.find((s) => s.id === 'outside').temp.filter((v) => v != null), [6, 5]);
+  } finally {
+    outside.since = configured;
+  }
 });
 
 test('a failing CO2 query degrades to no CO2 rather than failing everything', async () => {
