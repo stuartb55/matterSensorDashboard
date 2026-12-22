@@ -602,7 +602,7 @@ button {
   padding: 1px 0;
 }
 .tooltip-key {
-  width: 12px;
+  width: 14px;
   height: 2px;
   border-radius: 1px;
   flex: none;
@@ -1249,7 +1249,8 @@ button.marker:active {
 .masthead .status.outside {
   font-variant-numeric: tabular-nums;
 }
-.legend-key.is-dashed {
+.legend-key.is-dashed,
+.tooltip-key.is-dashed {
   height: 0;
   border-top: 2px dashed currentColor;
   border-radius: 0;

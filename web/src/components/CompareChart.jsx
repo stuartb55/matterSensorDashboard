@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react';
 import TimeChart from './TimeChart.jsx';
 import TableView from './TableView.jsx';
-import { seriesColor } from '../palette.js';
+import { seriesColor, seriesDash } from '../palette.js';
 import { bridgeGaps } from '../format.js';
 
 /**
  * All rooms on one temperature scale.
  *
- * Exactly eight rooms map onto the eight fixed categorical slots, so no hue is
- * ever cycled or generated. Hot Water is excluded — a tank sitting near 47°C on
+ * Eight rooms take the eight fixed categorical slots; the ninth shares a hue and
+ * is dashed, so no hue is ever generated. Hot Water is excluded — a tank sitting near 47°C on
  * a shared axis flattens every room curve into a straight line.
  *
- * Eight lines converge too much for direct end-labels, so identity comes from
+ * Nine lines converge too much for direct end-labels, so identity comes from
  * the legend and the tooltip, with the table view as the non-visual equivalent.
  */
 export default function CompareChart({ t, series, bucketSec, range, rangeLabel }) {
@@ -24,6 +24,7 @@ export default function CompareChart({ t, series, bucketSec, range, rangeLabel }
       .map((s) => ({
         label: s.label,
         color: seriesColor(s.id, styles),
+        dash: seriesDash(s.id),
         values: bridgeGaps(s.temp, bucketSec, s.bridgeSec),
         raw: s.temp,
       }));
@@ -50,7 +51,11 @@ export default function CompareChart({ t, series, bucketSec, range, rangeLabel }
       <ul className="legend">
         {rooms.map((r) => (
           <li className="legend-item" key={r.label}>
-            <span className="legend-key" style={{ background: r.color }} aria-hidden="true" />
+            <span
+              className={`legend-key${r.dash ? ' is-dashed' : ''}`}
+              style={r.dash ? { color: r.color } : { background: r.color }}
+              aria-hidden="true"
+            />
             {r.label}
           </li>
         ))}

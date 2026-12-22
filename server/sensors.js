@@ -86,6 +86,8 @@ export const DEFAULT_SENSORS = [
   { id: 'kitchen', label: 'Kitchen', kind: 'room', source: 'matter', key: 'Kitchen' },
   { id: 'hallway', label: 'Hallway', kind: 'room', source: 'matter', key: 'Hallway' },
   { id: 'closet', label: 'Closet', kind: 'room', source: 'matter', key: 'Closet' },
+  // IKEA TIMMERFLOTTE: node_id 14.
+  { id: 'bedroom_4', label: '4th Bedroom', kind: 'room', source: 'matter', key: '4th bedroom' },
   // Contact state is event-driven, so its latest known state is retained
   // without treating the time since it changed as an outage.
   {

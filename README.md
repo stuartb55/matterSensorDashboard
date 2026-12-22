@@ -307,7 +307,8 @@ querying the live database. `server/queries.js` depends on all of them.
 - One measure per plot — temperature and humidity get separate charts rather
   than sharing two y-scales.
 - Eight rooms map onto the eight fixed categorical palette slots, validated for
-  colour-blind separation in both light and dark mode. Colour follows the room,
+  colour-blind separation in both light and dark mode. The ninth (4th Bedroom)
+  shares the Bedroom's colour and is drawn dashed. Colour follows the room,
   so filtering never repaints the survivors.
 - Every chart has a table view, and tooltips never gate a value.
 - Series are drawn with short gaps bridged (up to each source's expected
