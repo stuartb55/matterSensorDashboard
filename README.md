@@ -135,7 +135,10 @@ replaces the built-in list entirely:
 
 - `unheated: true` on a `room`, for a loft or an outbuilding, keeps its tile and
   history but leaves it out of the rooms' average, the room comparison and the
-  gas figures.
+  gas figures. It is marked Damp only when it is at 70% humidity or more *and*
+  its air holds at least 1 g/m³ more water than the air outside, because an
+  unheated space sits above 70% for much of the winter whatever its condition.
+  With no outside reading, 70% alone decides.
 - `kind` is `room`, `equipment`, `door`, `power`, `switch` or `leak`; `source` is
   `ruuvi` or `matter` (doors, switches and leak sensors must be `matter`); `key` is the
   sensor's tag value upstream (`name` for Ruuvi, `node` for Matter). A `switch`

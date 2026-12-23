@@ -19,6 +19,7 @@ function Head({ title, children }) {
  */
 export default function NowView({
   readings,
+  outside,
   lights,
   lightsError,
   lightsDown,
@@ -37,6 +38,7 @@ export default function NowView({
     <Card
       key={r.id}
       reading={r}
+      outside={outside}
       history={seriesById.get(r.id)}
       bucketSec={history?.bucketSec}
       rangeLabel={rangeLabel}

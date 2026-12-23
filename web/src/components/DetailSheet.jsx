@@ -7,6 +7,7 @@ import DailyRange from './DailyRange.jsx';
 import { baseLoad, batteryForecast, dailyEnergy, dailyHighLow } from '../daily.js';
 import { heatingCycles } from '../heating.js';
 import { seriesColor } from '../palette.js';
+import { DAMP_EXCESS, isDamp, moistureExcess } from '../damp.js';
 import {
   bridgeGaps,
   energyUsed,
@@ -98,12 +99,38 @@ function Co2History({ reading, series, drawn, t, bucketSec, range, rangeLabel, c
   );
 }
 
+/** An unheated room against the outside air, which is what decides its damp warning. */
+function UnheatedDamp({ reading, outside }) {
+  const excess = moistureExcess(reading, outside);
+  if (excess == null) {
+    return (
+      <p className="panel-sub damp-note">
+        There is no outside reading to compare with, so it counts as damp at {DAMP_RH}% humidity or more.
+      </p>
+    );
+  }
+  const gap = Math.abs(excess).toFixed(1);
+  const compared =
+    gap === '0.0'
+      ? 'the same amount of water as the air outside'
+      : `${gap} g/m³ ${excess > 0 ? 'more' : 'less'} water than the air outside`;
+  const damp = isDamp(reading, outside);
+  return (
+    <p className={`panel-sub damp-note${damp ? ' is-damp' : ''}`}>
+      {`This air holds ${compared}. `}
+      {damp
+        ? 'That points to moisture from the house, a leak or poor ventilation.'
+        : `An unheated space follows the weather, so it only counts as damp at ${DAMP_RH}% humidity or more with at least ${DAMP_EXCESS} g/m³ more than outside.`}
+    </p>
+  );
+}
+
 /**
  * Dew point and damp, derived from the raw temperature and humidity of each
  * bucket. Dew point is the surface temperature at which condensation forms,
  * so a cold window or outside wall near it is where mould starts.
  */
-function Comfort({ reading, series, t, bucketSec, range, rangeLabel, color }) {
+function Comfort({ reading, outside, series, t, bucketSec, range, rangeLabel, color }) {
   const dew = useMemo(() => dewPointSeries(series.temp, series.hum), [series]);
   // Bridged like the other lines, for drawing only.
   const drawnDew = useMemo(() => bridgeGaps(dew, bucketSec, series.bridgeSec), [dew, bucketSec, series]);
@@ -127,7 +154,8 @@ function Comfort({ reading, series, t, bucketSec, range, rangeLabel, color }) {
         series={[{ label: 'Dew point', values: drawnDew, color }]}
       />
       <Stats values={dew} unit="°C" />
-      {damp != null && (
+      {reading.unheated && <UnheatedDamp reading={reading} outside={outside} />}
+      {!reading.unheated && damp != null && (
         <p className={`panel-sub damp-note${damp > 0 ? ' is-damp' : ''}`}>
           {damp > 0
             ? `At or above ${DAMP_RH}% humidity for about ${fmtDuration(damp)} of ${rangeLabel}. Damp that lasts for hours lets mould take hold, so air the room or run an extractor.`
@@ -575,6 +603,7 @@ function PowerHistory({ reading, series, drawn, t, bucketSec, range, rangeLabel,
  */
 export default function DetailSheet({
   reading,
+  outside,
   series,
   t,
   bucketSec,
@@ -608,7 +637,7 @@ export default function DetailSheet({
   const hasHistory = series && t.length > 0;
   const battery = fmtBattery(reading.battery, reading.batteryKind);
   const power = fmtPower(reading.watts);
-  const historyProps = { reading, series, drawn, t, bucketSec, range, rangeLabel, color, daily };
+  const historyProps = { reading, outside, series, drawn, t, bucketSec, range, rangeLabel, color, daily };
 
   return (
     <Sheet label={`${reading.label} detail`} onClose={onClose}>

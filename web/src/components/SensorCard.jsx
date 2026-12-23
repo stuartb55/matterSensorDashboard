@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import Sparkline from './Sparkline.jsx';
 import { seriesVar } from '../palette.js';
+import { isDamp, moistureExcess } from '../damp.js';
 import {
   bridgeGaps,
   fmtAge,
@@ -14,13 +15,16 @@ import {
 } from '../format.js';
 
 /** A problem worth a word on the tile, worst first, or null. */
-function noteFor({ kind, humidity, battery, batteryKind, stale, ageSec }) {
+function noteFor(reading, outside) {
+  const { battery, batteryKind, stale, ageSec, unheated } = reading;
   if (stale) return { dot: 'bad', text: fmtAge(ageSec) };
   if (batteryLow(battery, batteryKind)) {
     return { dot: 'warn', text: fmtBattery(battery, batteryKind), title: 'Battery low' };
   }
-  if (kind === 'room' && humidity != null && humidity >= DAMP_RH) {
-    return { dot: 'warn', text: 'Damp', title: `Humidity at or above ${DAMP_RH}%` };
+  if (isDamp(reading, outside)) {
+    const excess = unheated ? moistureExcess(reading, outside) : null;
+    const than = excess == null ? '' : `, with ${excess.toFixed(1)} g/m³ more water than outside`;
+    return { dot: 'warn', text: 'Damp', title: `Humidity at or above ${DAMP_RH}%${than}` };
   }
   return null;
 }
@@ -30,11 +34,11 @@ function noteFor({ kind, humidity, battery, batteryKind, stale, ageSec }) {
  * has one), how far it has moved and a sparkline over the selected range. Two
  * fit side by side on a phone, so every room is on the first screen.
  */
-export default function SensorCard({ reading, history, bucketSec, rangeLabel, onOpen }) {
+export default function SensorCard({ reading, outside, history, bucketSec, rangeLabel, onOpen }) {
   const { id, label, tempC, humidity, co2, hasCo2, stale } = reading;
   // Trend uses the raw series, never the bridged copy.
   const delta = history ? trend(history.temp) : null;
-  const note = noteFor(reading);
+  const note = noteFor(reading, outside);
 
   const sparkValues = useMemo(
     () => (history ? bridgeGaps(history.temp, bucketSec, history.bridgeSec) : null),
