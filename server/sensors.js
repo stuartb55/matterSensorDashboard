@@ -98,7 +98,16 @@ export const DEFAULT_SENSORS = [
   { id: 'ensuite', label: 'Ensuite', kind: 'room', source: 'matter', key: 'Ensuite' },
   // IKEA TIMMERFLOTTE: node_id 18. `unheated` keeps it out of the rooms'
   // average, the room comparison and the gas figures; it keeps its own tile.
-  { id: 'loft', label: 'Loft', kind: 'room', source: 'matter', key: 'Loft', unheated: true },
+  // It was paired downstairs, so `since` leaves out what it read there.
+  {
+    id: 'loft',
+    label: 'Loft',
+    kind: 'room',
+    source: 'matter',
+    key: 'Loft',
+    unheated: true,
+    since: '2026-12-23T11:00:00Z',
+  },
   // IKEA TIMMERFLOTTE: node_id 16, outdoors. Not a room, so it stays out of
   // the tiles, the room comparison and the averages: it is the outside
   // temperature in the header, Trends and the gas figures, ahead of
