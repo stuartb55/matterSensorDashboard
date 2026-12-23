@@ -151,6 +151,8 @@ warning, a dew point and a place on the plan, but `heatedRooms()`
 (`web/src/rooms.js`) keeps it out of everything that speaks for the house: the
 rooms' average, the room comparison, the warmest and coolest line and the gas
 per degree. Use it, not `kind === 'room'`, for any new figure of that sort.
+Its damp warning compares grams of water per cubic metre with outside
+(`web/src/damp.js`), since relative humidity alone would leave it on all winter.
 
 **`since` is when a sensor reached its place.** Readings before it are dropped
 from the latest values and from history, because a node keeps its tag when it

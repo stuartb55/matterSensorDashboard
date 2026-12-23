@@ -442,6 +442,7 @@ export default function App() {
   const baseLabel = ranges.find((r) => r.key === range)?.label.toLowerCase() ?? range;
   const rangeLabel = end == null ? baseLabel : `the ${baseLabel} to the end of ${fmtDayLabel(day)}`;
   const rooms = heatedRooms(readings);
+  const outside = outsideNow(outdoorSensor(readings), weather);
   const meters = readings?.filter((r) => r.kind === 'power') ?? [];
   const selectedReading = readings?.find((r) => r.id === selected) ?? null;
   // The floor plan places Hue rooms alongside sensors. If the bridge stops
@@ -467,6 +468,7 @@ export default function App() {
   const now = (
     <NowView
       readings={readings}
+      outside={outside}
       lights={lights}
       lightsError={lightsError}
       lightsDown={lightsDown}
@@ -632,6 +634,7 @@ export default function App() {
       {selectedReading && !EVENT_KINDS.has(selectedReading.kind) && (
         <DetailSheet
           reading={selectedReading}
+          outside={outside}
           series={seriesById.get(selectedReading.id)}
           t={history?.t ?? []}
           bucketSec={history?.bucketSec}
