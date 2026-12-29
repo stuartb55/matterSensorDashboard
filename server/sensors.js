@@ -149,13 +149,13 @@ export const DEFAULT_SENSORS = [
     key: 'BackDoor',
     noBattery: true,
   },
-  // IKEA MYGGBETT contact sensor on the postbox: node_id 19.
+  // IKEA MYGGBETT contact sensor on the front door: node_id 19.
   {
-    id: 'postbox',
-    label: 'Postbox',
+    id: 'front_door',
+    label: 'Front Door',
     kind: 'door',
     source: 'matter',
-    key: 'Postbox',
+    key: 'Front door',
     noBattery: true,
   },
   // Shelly 1PM Gen4 power meter over Matter (node_id 7), on the network kit.
