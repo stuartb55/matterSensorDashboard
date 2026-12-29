@@ -382,9 +382,9 @@ test('the state before a window is read a week back first', async () => {
   const out = await fetchDoorEvents('24h', end);
   assert.deepEqual(out.doors.map((d) => [d.id, d.initial]).sort(), [
     ['back_door', false],
+    ['front_door', null],
     ['garage', true],
     ['garage_door', true],
-    ['postbox', null],
   ]);
   const [recent, older] = stateReads('contact_closed');
   assert.ok(recent.sql.includes("time > '2026-11-02T00:00:00.000Z' AND time <= '2026-11-09T00:00:00.000Z'"));
